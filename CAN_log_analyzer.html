@@ -366,28 +366,48 @@ function blfInner(buf,dv,S,stat){ // parse objects in buf, return consumed bytes
   return Math.min(pos,L);
 }
 async function parseBLF(file,onProg){
-  const ab=await file.arrayBuffer(),u8=new Uint8Array(ab),dv=new DataView(ab);
-  if(String.fromCharCode(...u8.subarray(0,4))!=='LOGG')throw new Error('BLFシグネチャ(LOGG)がありません');
+  /* Read the file in chunks (file.slice) so that multi-GB logs are never held in memory at once.
+     buf holds file bytes [fpos-buf.length, fpos); bpos is the read position inside buf. */
+  const CH=Math.max(parseBLF.CHUNK|0||(8<<20),64),size=file.size;
+  let buf=new Uint8Array(0),bpos=0,fpos=0;
+  const need=async n=>{ // make sure n bytes are available from bpos; false at end of file
+    let have=buf.length-bpos;
+    if(have<0){fpos+=-have;buf=new Uint8Array(0);bpos=0;have=0;} // padding skipped past the buffer
+    while(have<n&&fpos<size){
+      const nb=new Uint8Array(await file.slice(fpos,Math.min(size,fpos+Math.max(CH,n-have))).arrayBuffer());
+      if(!nb.length)break;
+      fpos+=nb.length;
+      const m=new Uint8Array(have+nb.length);m.set(buf.subarray(bpos));m.set(nb,have);buf=m;bpos=0;have=m.length;
+    }
+    return have>=n;
+  };
+  const u32=o=>(buf[o]|buf[o+1]<<8|buf[o+2]<<16|buf[o+3]<<24)>>>0,u16=o=>buf[o]|buf[o+1]<<8;
+  await need(56);
+  if(buf.length<4||String.fromCharCode(...buf.subarray(0,4))!=='LOGG')throw new Error('BLFシグネチャ(LOGG)がありません');
   const S=new MsgStore(),stat={};
-  const hsz=dv.getUint32(4,true);
-  const sy=o=>{const g=k=>dv.getUint16(o+k*2,true);return g(0)?`${g(0)}-${String(g(1)).padStart(2,'0')}-${String(g(3)).padStart(2,'0')} ${String(g(4)).padStart(2,'0')}:${String(g(5)).padStart(2,'0')}:${String(g(6)).padStart(2,'0')}.${String(g(7)).padStart(3,'0')}`:''};
-  S.meta.date=sy(40);S.meta.objCount=dv.getUint32(32,true);
-  let pos=hsz,tail=new Uint8Array(0),cnt=0;
+  const hsz=u32(4);
+  const sy=o=>{if(buf.length<o+16)return '';const g=k=>u16(o+k*2);return g(0)?`${g(0)}-${String(g(1)).padStart(2,'0')}-${String(g(3)).padStart(2,'0')} ${String(g(4)).padStart(2,'0')}:${String(g(5)).padStart(2,'0')}:${String(g(6)).padStart(2,'0')}.${String(g(7)).padStart(3,'0')}`:''};
+  S.meta.date=sy(40);S.meta.objCount=buf.length>=36?u32(32):0;
+  bpos=hsz;
+  let tail=new Uint8Array(0),cnt=0,lastT=Date.now();
   const feed=async(chunk)=>{
     let b; if(tail.length){b=new Uint8Array(tail.length+chunk.length);b.set(tail);b.set(chunk,tail.length);}else b=chunk;
     const used=blfInner(b,new DataView(b.buffer,b.byteOffset,b.byteLength),S,stat);
     tail=b.slice(used);
   };
-  while(pos+16<=u8.length){
-    if(!(u8[pos]===0x4C&&u8[pos+1]===0x4F&&u8[pos+2]===0x42&&u8[pos+3]===0x4A)){pos++;continue;}
-    const os=dv.getUint32(pos+8,true),ot=dv.getUint32(pos+12,true);
-    if(os<16||pos+os>u8.length)break;
+  for(;;){
+    if(buf.length-bpos<16&&!await need(16))break;
+    if(!(buf[bpos]===0x4C&&buf[bpos+1]===0x4F&&buf[bpos+2]===0x42&&buf[bpos+3]===0x4A)){bpos++;continue;}
+    const os=u32(bpos+8),ot=u32(bpos+12),pad=ot===101?0:os%4; /* CAN_FD_MESSAGE_64 is not padded */
+    if(os<16)break;
+    if(buf.length-bpos<os+pad)await need(os+pad);
+    if(buf.length-bpos<os)break; // truncated object at the end of the file
     if(ot===10){
-      const cm=dv.getUint16(pos+16,true),d=u8.subarray(pos+32,pos+os);
+      const cm=u16(bpos+16),d=buf.subarray(bpos+32,bpos+os);
       await feed(cm===2?await inflate(d):(cm===0?d.slice():new Uint8Array(0)));
-    } else await feed(u8.slice(pos,pos+os+(os%4)));
-    pos+=os+(os%4);
-    if(++cnt%64===0){onProg&&onProg(pos/u8.length);await tick();}
+    } else await feed(buf.slice(bpos,bpos+os+pad));
+    bpos+=os+pad;
+    if(++cnt%64===0&&Date.now()-lastT>50){onProg&&onProg(Math.min(1,(fpos-buf.length+bpos)/size));await tick();lastT=Date.now();} /* yield to the UI about every 50 ms */
   }
   S.meta.format='BLF';S.meta.skipped=stat.other||0;S.finish();return S;
 }
