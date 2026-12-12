@@ -257,6 +257,7 @@ function ascLine(s,st,S){
   if(tk[1]==='CANFD'){
     const ch=parseInt(tk[2],10); if(isNaN(ch))return;
     if(tk[4]==='ErrorFrame'){S.push(t,ch,0,F_ERR,0,null,0,0);return;}
+    if(tk[3]==='TxRq'){S.meta.txrq=(S.meta.txrq||0)+1;return;} // 送信要求: 実送信は後続のTx行
     let fl=F_FD; if(tk[3]==='Tx')fl|=F_TX;
     let it=tk[4]; if(/x$/i.test(it)){fl|=F_EXT;it=it.slice(0,-1);}
     const id=parseInt(it,rx); if(isNaN(id))return;
@@ -272,7 +273,8 @@ function ascLine(s,st,S){
   let it=tk[2],fl=0; if(/x$/i.test(it)){fl|=F_EXT;it=it.slice(0,-1);}
   if(!/^[0-9A-Fa-f]+$/.test(it))return;
   const id=parseInt(it,rx);
-  if(tk[3]==='Tx'||tk[3]==='TxRq')fl|=F_TX;
+  if(tk[3]==='TxRq'){S.meta.txrq=(S.meta.txrq||0)+1;return;} // 送信要求: 実送信は後続のTx行なので数えない
+  if(tk[3]==='Tx')fl|=F_TX;
   if(tk[4]==='r'){S.push(t,ch,id,fl|F_RTR,tk[5]?parseInt(tk[5],16)||0:0,null,0,0);return;}
   if(tk[4]!=='d')return;
   const dlc=parseInt(tk[5],16)||0,n=Math.min(dlc,8),b=st.buf; let len=0;
@@ -472,14 +474,32 @@ function parseIdList(txt){ // "7DF,7E0-7EF,18DA0000-18DBFFFF" -> [[lo,hi]]
 }
 function diagDecode(S,ranges,opts={}){
   const out=[],st=new Map(),inR=id=>ranges.some(r=>id>=r[0]&&id<=r[1]);
-  const lastReq=new Map(); // sid -> {t}
+  // 応答時間: Ch・SID・要求ID/応答IDの組で要求と応答を対応付ける
+  const pend=new Map(); // `${ch}:${sid}` -> [{t0,id,ext,func,done}]
+  const isFunc=(id,ext)=>ext?((id>>>16)&0xFF)===0xDB:id===0x7DF;
+  const pairOk=(q,id,ext)=>{
+    if(q.ext!==ext)return false;
+    if(ext){const qp=(q.id>>>16)&0xFF,rp=(id>>>16)&0xFF;
+      if((qp===0xDA||qp===0xDB)&&rp===0xDA){const qta=(q.id>>>8)&0xFF,qsa=q.id&0xFF,rta=(id>>>8)&0xFF,rsa=id&0xFF;return rta===qsa&&(q.func||rsa===qta);}
+      return id!==q.id;}
+    if(q.id===0x7DF)return id>=0x7E8&&id<=0x7EF;
+    if(q.id>=0x7E0&&q.id<=0x7E7)return id===q.id+8;
+    if(id>=0x7E8&&id<=0x7EF)return false;
+    return id!==q.id;};
   for(let i=0;i<S.n;i++){
     const fl=S.fl[i]; if(fl&(F_ERR|F_RTR))continue; const id=S.id[i]; if(!inR(id))continue;
     const d=S.bytes(i); if(!d.length)continue;
     const k=S.key(i),pci=d[0]>>4,t=S.t[i];
     const emit=(pl,t0,note)=>{
       const u=uds(pl); const r={t,t0,i,ch:S.ch[i],id,ext:!!(fl&F_EXT),tx:!!(fl&F_TX),len:pl.length,pl,...u,note:note||''};
-      if(u.kind==='Req'){lastReq.set(u.sid,t0);} else if(u.kind==='Pos'||u.kind==='Neg'){const rq=lastReq.get(u.sid);if(rq!=null)r.dt=(t-rq)*1000; if(u.kind==='Pos'||u.nrc!==0x78)lastReq.delete(u.sid);}
+      if(u.kind==='Req'){const pk=S.ch[i]+':'+u.sid;let L=pend.get(pk);if(!L)pend.set(pk,L=[]);
+        for(let j=L.length-1;j>=0;j--)if(L[j].id===id&&L[j].ext===r.ext)L.splice(j,1); // 同じIDからの再要求で置き換え
+        L.push({t0,id,ext:r.ext,func:isFunc(id,r.ext),done:new Set()});if(L.length>32)L.shift();}
+      else if(u.kind==='Pos'||u.kind==='Neg'){const L=pend.get(S.ch[i]+':'+u.sid),rk=(r.ext?'x':'')+id;
+        if(L)for(let j=L.length-1;j>=0;j--){const q=L[j];if(q.done.has(rk)||!pairOk(q,id,r.ext))continue;
+          r.dt=(t-q.t0)*1000;
+          if(u.kind==='Pos'||u.nrc!==0x78){if(q.func)q.done.add(rk);else L.splice(j,1);} // 機能要求は応答ECUごとに1回
+          break;}}
       out.push(r);
     };
     if(pci===0){let n=d[0]&15,o=1;if(n===0&&d.length>8){n=d[1];o=2;} if(n===0)continue; emit(d.subarray(o,o+n),t);}
@@ -710,8 +730,11 @@ $('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const k=+$('#gMsg').valu
   else{const st=+$('#cStart').value,ln=+$('#cLen').value;const lbl=$('#cName').value.trim()||`${fmtId(rawId(k%4294967296),rawExt(k%4294967296))} [${st}|${ln}]`;const um=/\[(.*)\]$/.exec(lbl);
     addSeries(k,{name:lbl,start:st,len:ln,intel:$('#cOrd').value==='1',signed:$('#cSgn').value==='1',factor:+$('#cFac').value||1,offset:+$('#cOff').value||0,unit:um?um[1]:'',vt:0,vals:null},lbl);}};
 function addSeries(key,sig,label){
-  const t=[],v=[];for(let i=0;i<S.n;i++)if(!(S.fl[i]&(F_ERR|F_RTR))&&S.key(i)===key){t.push(S.t[i]);v.push(sigValue(sig,S.bytes(i)).phys);}
-  if(!t.length){toast('該当メッセージがありません');return;}
+  // マルチプレクス信号は、セレクタ値が一致するフレームだけを使う
+  const D=sig.muxVal!=null?defK(key):null,mx=D?D.sigs.find(s=>s.mux===true&&s.muxVal==null):null;
+  const t=[],v=[];for(let i=0;i<S.n;i++)if(!(S.fl[i]&(F_ERR|F_RTR))&&S.key(i)===key){const b=S.bytes(i);
+    if(mx&&Number(sigValue(mx,b).raw)!==sig.muxVal)continue;t.push(S.t[i]);v.push(sigValue(sig,b).phys);}
+  if(!t.length){toast(mx?`マルチプレクサ値 ${sig.muxVal} のフレームがありません`:'該当メッセージがありません');return;}
   G.ser.push({key,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length]});
   if(G.ser.length===1)fitAll();renderGList();drawG();
 }
@@ -785,13 +808,12 @@ function afterLoad(){
   selRow=-1;buildStats();applyFilter();buildExt();fillGraphSel();G.ser=[];fitAll();G.cur=null;renderGList();diagDirty=true;DIAG=[];dview=[];DV.setN(0);
   $('#detail').innerHTML='<p class="hint">行を選択すると、DBCデコード結果とビット配置を表示します。↑↓キーで移動できます。</p>';
   const on=document.querySelector('.tab.on').id.slice(2);showTab(on);
-  if(S.meta.skipped)toast(`未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay/Ethernet等）`);
 }
 async function loadLog(f){
   try{prog(0.02);const t0=performance.now();dropSample();
     const isB=/\.blf$/i.test(f.name)||String.fromCharCode(...new Uint8Array(await f.slice(0,4).arrayBuffer()))==='LOGG';
     S=isB?await parseBLF(f,prog):await parseASC(f,prog);FILE=f.name;afterLoad();
-    toast(`${S.n.toLocaleString()} 件を ${((performance.now()-t0)/1000).toFixed(1)} 秒で読込`);}
+    toast(`${S.n.toLocaleString()} 件を ${((performance.now()-t0)/1000).toFixed(1)} 秒で読込`+(S.meta.skipped?` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay/Ethernet等）`:'')+(S.meta.txrq?` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`:''));}
   catch(e){console.error(e);toast('読込エラー: '+e.message);}finally{prog(null);}
 }
 const chKey=n=>'canla-ch:'+n;
