@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAN log analyzer</title>
+<meta name="claude:search" content="ブラウザで動くCANログ解析ツール。Vector形式の.ascと.blfを読み込み、トレース表示、ID別の周期統計、DBCによる信号デコードとグラフ表示、ISO-TP再構成とUDS/OBD診断デコードを行う。CANalyzerやCANoeのトレース/グラフ窓に似た、濃紺と空色の業務ツール画面。">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Outfit:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f7fb,#0b1726);--pn:light-dark(#fff,#0f1f37);--ink:light-dark(#10223a,#e4edf7);--mu:light-dark(#5b6b80,#8ea2ba);--ln:light-dark(#dbe4ee,#1e3150);--sky:#4fb3e8;--acc:#ff7a1a;--tx:light-dark(#fff3e8,#2b2117);--er:light-dark(#ffe1de,#3d1818);--sel:light-dark(#cfe9fb,#1a4466);--hv:light-dark(#eef5fb,#132944);--mono:'JetBrains Mono',ui-monospace,Consolas,'MS Gothic',monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,'Hiragino Sans','Yu Gothic UI','Meiryo',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:6px 11px;cursor:pointer;min-height:34px}
+button:hover{border-color:var(--sky)}button.pri{background:#10223a;color:#fff;border-color:#10223a}
+input,select{background:var(--pn);border:1px solid var(--ln);border-radius:6px;padding:5px 8px;min-height:34px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.mono{font-family:var(--mono)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--sky);color:#10223a;padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+header h1{font:600 22px/1.05 Outfit,Inter,sans-serif;margin:0;letter-spacing:-.2px}
+#info{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;flex:1}
+#info b{font-family:var(--mono);font-weight:600}
+header .acts{display:flex;gap:8px;flex-wrap:wrap}
+header button{background:#fff;color:#10223a;border-color:#fff}
+#prog{height:3px;background:var(--acc);width:0;transition:width .2s}
+nav{display:flex;gap:2px;padding:0 12px;background:var(--pn);border-bottom:1px solid var(--ln);overflow-x:auto}
+nav button{white-space:nowrap;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 14px;font-weight:600;color:var(--mu)}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+nav .n{font-weight:400;font-size:12px;color:var(--mu);margin-left:4px}
+</style>
+<header>
+  <h1>CAN log analyzer</h1>
+  <div id="info"><span>ログ未読込</span></div>
+  <div class="acts">
+    <button id="bOpen" class="pri" style="background:#10223a;color:#fff">ログを開く (.asc/.blf)</button>
+    <button id="bDbc">DB管理 <span id="nDb">0</span></button>
+    <button id="bExp">エクスポート</button>
+  </div>
+  <input type="file" id="iLog" accept=".asc,.blf" hidden><input type="file" id="iDbc" accept=".dbc,.arxml,.xml" multiple hidden>
+</header>
+<div id="prog"></div>
+<nav role="tablist">
+  <button role="tab" data-t="trace" aria-selected="true">トレース<span class="n" id="nTrace"></span></button>
+  <button role="tab" data-t="ext">拡張ID<span class="n" id="nExt"></span></button>
+  <button role="tab" data-t="stats">ID統計<span class="n" id="nStats"></span></button>
+  <button role="tab" data-t="graph">グラフ<span class="n" id="nGraph"></span></button>
+  <button role="tab" data-t="diag">診断 (UDS/OBD)<span class="n" id="nDiag"></span></button>
+</nav>
+
+<style>
+main{flex:1;min-height:0;position:relative}
+.tab{position:absolute;inset:0;display:none;flex-direction:column}
+.tab.on{display:flex}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:13px}
+.bar label{display:flex;gap:6px;align-items:center;color:var(--mu)}
+.bar .sp{flex:1}
+.hint{color:var(--mu);font-size:12px}
+.split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
+@media(max-width:900px){.split{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 40%}}
+/* virtual table */
+.vt{display:flex;flex-direction:column;min-height:0;height:100%;font:12.5px/1 var(--mono)}
+.vh,.vrw{display:grid;grid-template-columns:var(--cols);align-items:center}
+.vh{background:var(--pn);border-bottom:1px solid var(--ln);font:600 12px/1 Inter,sans-serif;color:var(--mu);height:28px}
+.vh>div,.vrw>div{padding:0 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vb{flex:1;overflow:auto;position:relative;outline:none}
+.vl{position:sticky;top:0;height:0;z-index:1}
+.vrw{position:absolute;left:0;right:0;height:22px;border-bottom:1px solid color-mix(in srgb,var(--ln) 55%,transparent);cursor:default}
+.vrw:hover{background:var(--hv)}
+.vrw.tx{background:var(--tx)}.vrw.er{background:var(--er)}
+.vrw.sel{background:var(--sel)}
+.r{text-align:right}.c{text-align:center}
+.tag{display:inline-block;padding:2px 5px;border-radius:4px;font-size:11px;line-height:1}
+.k-Req{color:#2a7fc0}.k-Pos{color:#1d9a5b}.k-Neg{color:#e5482d;font-weight:600}.k-FC,.k-Err{color:var(--mu)}
+.dim{color:var(--mu)}
+.empty{display:grid;place-items:center;height:100%;padding:24px;text-align:center}
+</style>
+<main>
+<section class="tab on" id="t-trace">
+  <div class="bar">
+    <label>ID <input id="fId" class="mono" placeholder="7E0,7E8 100-1FF !3E0 名前" size="24"></label>
+    <label>Ch <select id="fCh"><option value="">全て</option></select></label>
+    <label>方向 <select id="fDir"><option value="">全て</option><option>Rx</option><option>Tx</option></select></label>
+    <label>種別 <select id="fTyp"><option value="">全て</option><option value="can">CAN</option><option value="fd">CAN FD</option><option value="err">Error</option></select></label>
+    <label>データ <input id="fData" class="mono" placeholder="例: 62 F1 90 / ?? 7F" size="14"></label>
+    <label>時刻へ <input id="fJump" class="mono" placeholder="秒" size="7"></label>
+    <span class="sp"></span><span class="hint" id="fCount"></span>
+  </div>
+  <div class="split">
+    <div id="trace" style="min-height:0;border-right:1px solid var(--ln)"></div>
+    <aside id="detail" style="overflow:auto;padding:14px;background:var(--pn)"></aside>
+  </div>
+</section>
+
+<section class="tab" id="t-ext">
+  <div class="bar">
+    <label>ID <input id="eId" class="mono" placeholder="18DA0000-18DBFFFF !18FEF100" size="26"></label>
+    <label>PGN <input id="ePgn" class="mono" placeholder="FEF1, DA00" size="12"></label>
+    <label>SA <input id="eSa" class="mono" placeholder="F1" size="4"></label>
+    <label>DA <input id="eDa" class="mono" placeholder="10" size="4"></label>
+    <label>Ch <select id="eCh"><option value="">全て</option></select></label>
+    <span class="sp"></span><span class="hint" id="eCount"></span>
+  </div>
+  <div class="split">
+    <div id="ext" style="min-height:0;border-right:1px solid var(--ln)"></div>
+    <aside id="edetail" style="overflow:auto;padding:14px;background:var(--pn)"><p class="hint">29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。</p></aside>
+  </div>
+</section>
+
+<style>
+.wrap{flex:1;overflow:auto}
+table.st{border-collapse:collapse;width:100%;font:12.5px/1.3 var(--mono)}
+table.st th{position:sticky;top:0;background:var(--pn);font:600 12px Inter,sans-serif;color:var(--mu);text-align:left;padding:8px 7px;border-bottom:1px solid var(--ln);cursor:pointer;white-space:nowrap}
+table.st td{padding:5px 7px;border-bottom:1px solid var(--ln);white-space:nowrap}
+table.st tr:hover td{background:var(--hv)}
+table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
+.jit{display:inline-block;height:6px;background:var(--acc);border-radius:3px;vertical-align:middle}
+</style>
+<section class="tab" id="t-stats">
+  <div class="bar"><span class="hint">行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。</span></div>
+  <div class="wrap" id="stats"></div>
+</section>
+
+<style>
+.gside{padding:12px;overflow:auto;background:var(--pn);border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:10px}
+.gside h3{font:600 13px Inter;margin:6px 0 0}
+.gside label{display:grid;gap:3px;font-size:12px;color:var(--mu)}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ser{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--ln)}
+.ser i{width:12px;height:12px;border-radius:3px;flex:none}
+.ser span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ser button{min-height:28px;padding:2px 8px}
+.gmain{display:flex;flex-direction:column;min-height:0}
+#gwrap{flex:1;overflow:auto;position:relative}
+#gc{display:block;width:100%;cursor:crosshair;touch-action:none}
+.gsplit{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr)}
+@media(max-width:900px){.gsplit{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.gside{max-height:42vh}}
+</style>
+<section class="tab" id="t-graph">
+  <div class="gsplit">
+    <div class="gside">
+      <h3>信号を追加</h3>
+      <label>メッセージ <select id="gMsg"></select></label>
+      <label>信号 <select id="gSig"></select></label>
+      <div id="gCustom" hidden>
+        <div class="g2">
+          <label>開始ビット <input id="cStart" type="number" value="0" min="0"></label>
+          <label>長さ <input id="cLen" type="number" value="8" min="1" max="64"></label>
+          <label>バイト順 <select id="cOrd"><option value="1">Intel</option><option value="0">Motorola</option></select></label>
+          <label>符号 <select id="cSgn"><option value="0">unsigned</option><option value="1">signed</option></select></label>
+          <label>係数 <input id="cFac" type="number" value="1" step="any"></label>
+          <label>オフセット <input id="cOff" type="number" value="0" step="any"></label>
+        </div>
+        <label>名前 / 単位 <input id="cName" placeholder="Byte0 [rpm]"></label>
+      </div>
+      <button id="gAdd" class="pri">グラフに追加</button>
+      <h3>表示中</h3>
+      <div id="gList" class="hint">なし</div>
+      <p class="hint">ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。クリックした時刻はトレースの「時刻へ」に反映されます。</p>
+      <div class="g2"><button id="gFit">全体表示</button><button id="gToTrace">この時刻をトレースで</button></div>
+    </div>
+    <div class="gmain"><div id="gwrap"><canvas id="gc"></canvas></div></div>
+  </div>
+</section>
+
+<style>
+#ddet{padding:12px 14px;background:var(--pn);border-top:1px solid var(--ln);max-height:34%;overflow:auto;font-size:13px}
+#ddet pre{font:12px/1.5 var(--mono);white-space:pre-wrap;word-break:break-all;margin:6px 0 0}
+</style>
+<section class="tab" id="t-diag">
+  <div class="bar">
+    <label>診断ID <input id="dIds" class="mono" value="7DF,7E0-7EF,18DA0000-18DBFFFF" size="30"></label>
+    <label><input type="checkbox" id="dFc" style="min-height:auto"> FlowControl表示</label>
+    <label>種別 <select id="dKind"><option value="">全て</option><option value="Req">要求</option><option value="Pos">肯定応答</option><option value="Neg">否定応答</option><option value="Err">ISO-TPエラー</option></select></label>
+    <label>サービス <input id="dSvc" placeholder="22, Read…" size="10"></label>
+    <button id="dRun">再解析</button>
+    <span class="sp"></span><span class="hint" id="dCount"></span>
+  </div>
+  <div id="diag" style="flex:1;min-height:0"></div>
+  <div id="ddet" class="hint">行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。</div>
+</section>
+</main>
+
+<style>
+#drop{position:fixed;inset:0;background:color-mix(in srgb,var(--sky) 35%,transparent);border:4px dashed var(--sky);display:none;place-items:center;font:600 24px Outfit,sans-serif;z-index:9;color:#10223a}
+#menu{position:fixed;z-index:8;background:var(--pn);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px #0003;display:none;flex-direction:column;padding:6px;min-width:250px}
+#menu button{border:0;text-align:left;background:none}#menu button:hover{background:var(--hv)}
+#dbp{position:fixed;inset:0;background:#0b172699;z-index:9;display:none;align-items:flex-start;justify-content:center;padding:60px 12px}
+.dbbox{background:var(--pn);border-radius:10px;padding:18px;width:min(720px,100%);max-height:80vh;overflow:auto;box-shadow:0 12px 40px #0005}
+.dbr{display:grid;grid-template-columns:minmax(0,1fr) 110px auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
+.dbr b{word-break:break-all}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10223a;color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:10;font-size:13px}
+.det h2{font:600 18px/1.1 Outfit,Inter;margin:0 0 4px}
+.det table{border-collapse:collapse;width:100%;font:12.5px/1.35 var(--mono);margin:8px 0}
+.det td,.det th{padding:4px 6px;border-bottom:1px solid var(--ln);text-align:left;vertical-align:top}
+.det th{font:600 11.5px Inter;color:var(--mu)}
+.bits{display:grid;grid-template-columns:auto repeat(8,1fr) auto;gap:1px;font:11px/1 var(--mono);margin-top:6px}
+.bits div{padding:4px 2px;text-align:center;background:var(--hv)}
+.bits .on{background:#10223a;color:#fff}:root[data-theme=dark] .bits .on{background:var(--sky);color:#10223a}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .bits .on{background:var(--sky);color:#10223a}}
+.sm{min-height:26px;padding:2px 8px;font-size:12px}
+</style>
+<div id="drop">ここにドロップ (.asc / .blf / .dbc / .arxml)</div>
+<div id="menu"><button data-x="csv">トレース(フィルタ後)をCSV</button><button data-x="asc">トレース(フィルタ後)をASC</button><button data-x="stats">ID統計をCSV</button><button data-x="diag">診断結果をCSV</button></div>
+<div id="dbp" role="dialog" aria-label="DB管理"><div class="dbbox">
+  <div style="display:flex;align-items:center;gap:10px"><h2 style="font:600 20px Outfit,Inter;margin:0;flex:1">DB管理</h2><button id="dbAdd" class="pri">DBC / ARXMLを追加</button><button id="dbClose">閉じる</button></div>
+  <p class="hint">DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。</p>
+  <div id="dbList"></div><p id="dbConf" class="hint" style="color:var(--acc)"></p></div></div>
+<div id="toast"></div><i id="probe" hidden></i>
+
+<script>
+// ===== CAN core: store, ASC/BLF parsers, DBC, signal decode, ISO-TP/UDS =====
+const F_EXT=1,F_TX=2,F_FD=4,F_BRS=8,F_ESI=16,F_RTR=32,F_ERR=64;
+const DLC2LEN=[0,1,2,3,4,5,6,7,8,12,16,20,24,32,48,64];
+
+class MsgStore{
+  constructor(){this.n=0;this.cap=0;this.data=new Uint8Array(1<<20);this.dpos=0;this._grow(1<<16);this.chans=new Set();this.meta={};}
+  _grow(c){const g=(A,o)=>{const a=new A(c);if(o)a.set(o.subarray(0,this.n));return a};
+    this.t=g(Float64Array,this.t);this.id=g(Uint32Array,this.id);this.ch=g(Uint8Array,this.ch);this.fl=g(Uint8Array,this.fl);
+    this.dlc=g(Uint8Array,this.dlc);this.len=g(Uint8Array,this.len);this.off=g(Uint32Array,this.off);this.cap=c;}
+  push(t,ch,id,fl,dlc,src,so,len){
+    if(this.n>=this.cap)this._grow(this.cap*2);
+    if(this.dpos+len>this.data.length){const d=new Uint8Array(Math.max(this.data.length*2,this.dpos+len));d.set(this.data.subarray(0,this.dpos));this.data=d;}
+    const i=this.n++;this.t[i]=t;this.ch[i]=ch;this.id[i]=id;this.fl[i]=fl;this.dlc[i]=dlc;this.len[i]=len;this.off[i]=this.dpos;
+    if(len){for(let k=0;k<len;k++)this.data[this.dpos+k]=src[so+k];this.dpos+=len;}
+    this.chans.add(ch);
+  }
+  bytes(i){return this.data.subarray(this.off[i],this.off[i]+this.len[i]);}
+  key(i){return this.ch[i]*4294967296+((this.fl[i]&F_EXT)?(this.id[i]|0x80000000)>>>0:this.id[i]);}
+  finish(){ // prev same-key index
+    const p=new Int32Array(this.n),last=new Map();
+    for(let i=0;i<this.n;i++){if(this.fl[i]&F_ERR){p[i]=-1;continue}const k=this.key(i);const j=last.get(k);p[i]=j===undefined?-1:j;last.set(k,i);}
+    this.prev=p;
+  }
+}
+const keyCh=k=>Math.floor(k/4294967296), keyRaw=k=>k%4294967296;
+const rawExt=r=>r>=0x80000000, rawId=r=>r>=0x80000000?r-0x80000000:r;
+const hex=(v,w)=>v.toString(16).toUpperCase().padStart(w,'0');
+const fmtId=(id,ext)=>ext?hex(id,8)+'x':hex(id,3);
+
+// ---------- ASC ----------
+const tick=()=>new Promise(r=>setTimeout(r,0));
+function ascLine(s,st,S){
+  s=s.trim(); if(!s)return;
+  const c0=s.charCodeAt(0);
+  if(c0<48||c0>57){
+    if(s.startsWith('base')){const tk=s.split(/\s+/);st.hex=tk[1]!=='dec';st.relative=tk.includes('relative');}
+    else if(s.startsWith('date'))S.meta.date=s.slice(5).trim();
+    return;
+  }
+  const tk=s.split(/\s+/); let t=parseFloat(tk[0]); if(isNaN(t))return;
+  if(st.relative){t+=st.lastT;} st.lastT=t;
+  const rx=st.hex?16:10;
+  if(tk[1]==='CANFD'){
+    const ch=parseInt(tk[2],10); if(isNaN(ch))return;
+    if(tk[4]==='ErrorFrame'){S.push(t,ch,0,F_ERR,0,null,0,0);return;}
+    let fl=F_FD; if(tk[3]==='Tx')fl|=F_TX;
+    let it=tk[4]; if(/x$/i.test(it)){fl|=F_EXT;it=it.slice(0,-1);}
+    const id=parseInt(it,rx); if(isNaN(id))return;
+    const bit=v=>v==='0'||v==='1';
+    let i=5; if(!(bit(tk[5])&&bit(tk[6])))i=6;
+    if(tk[i]==='1')fl|=F_BRS; if(tk[i+1]==='1')fl|=F_ESI;
+    const dlc=parseInt(tk[i+2],16),len=parseInt(tk[i+3],10)||0;
+    const b=st.buf; for(let k=0;k<len;k++)b[k]=parseInt(tk[i+4+k],rx)&255;
+    S.push(t,ch,id,fl,dlc,b,0,len);return;
+  }
+  const ch=parseInt(tk[1],10); if(isNaN(ch))return;
+  if(tk[2]==='ErrorFrame'){S.push(t,ch,0,F_ERR,0,null,0,0);return;}
+  let it=tk[2],fl=0; if(/x$/i.test(it)){fl|=F_EXT;it=it.slice(0,-1);}
+  if(!/^[0-9A-Fa-f]+$/.test(it))return;
+  const id=parseInt(it,rx);
+  if(tk[3]==='Tx'||tk[3]==='TxRq')fl|=F_TX;
+  if(tk[4]==='r'){S.push(t,ch,id,fl|F_RTR,tk[5]?parseInt(tk[5],16)||0:0,null,0,0);return;}
+  if(tk[4]!=='d')return;
+  const dlc=parseInt(tk[5],16)||0,n=Math.min(dlc,8),b=st.buf; let len=0;
+  for(let k=0;k<n;k++){const v=parseInt(tk[6+k],rx);if(isNaN(v))break;b[k]=v&255;len++;}
+  S.push(t,ch,id,fl,dlc,b,0,len);
+}
+async function parseASC(file,onProg){
+  const S=new MsgStore(),st={hex:true,relative:false,lastT:0,buf:new Uint8Array(64)};
+  const rd=file.stream().getReader(),dec=new TextDecoder('latin1');
+  let rest='',got=0,cnt=0;
+  for(;;){
+    const {done,value}=await rd.read(); if(done)break;
+    got+=value.length; const txt=rest+dec.decode(value,{stream:true});
+    let a=0,b; while((b=txt.indexOf('\n',a))>=0){ascLine(txt.slice(a,b),st,S);a=b+1;}
+    rest=txt.slice(a);
+    if(++cnt%8===0){onProg&&onProg(got/file.size);await tick();}
+  }
+  if(rest)ascLine(rest,st,S);
+  S.meta.format='ASC';S.finish();return S;
+}
+
+// ---------- BLF ----------
+async function inflate(u8){
+  const ds=new DecompressionStream('deflate');
+  const out=new Response(new Blob([u8]).stream().pipeThrough(ds));
+  return new Uint8Array(await out.arrayBuffer());
+}
+function blfInner(buf,dv,S,stat){ // parse objects in buf, return consumed bytes
+  let pos=0;const L=buf.length;
+  while(pos+16<=L){
+    if(!(buf[pos]===0x4C&&buf[pos+1]===0x4F&&buf[pos+2]===0x42&&buf[pos+3]===0x4A)){ // resync
+      let j=pos+1;while(j+4<=L&&!(buf[j]===0x4C&&buf[j+1]===0x4F&&buf[j+2]===0x42&&buf[j+3]===0x4A))j++;
+      if(j+4>L)return Math.max(pos,L-3); pos=j; continue;
+    }
+    const hs=dv.getUint16(pos+4,true),hv=dv.getUint16(pos+6,true),os=dv.getUint32(pos+8,true),ot=dv.getUint32(pos+12,true);
+    if(os<16)return L;
+    if(pos+os>L)return pos;
+    const h=pos+16; let flags,ts;
+    if(hv===1){flags=dv.getUint32(h,true);ts=Number(dv.getBigUint64(h+8,true));}
+    else if(hv===2){flags=dv.getUint32(h,true);ts=Number(dv.getBigUint64(h+8,true));}
+    else{flags=2;ts=0;}
+    const t=ts*(flags===1?1e-5:1e-9), p=pos+hs;
+    switch(ot){
+      case 1: case 86:{ // CAN_MESSAGE(2)
+        const ch=dv.getUint16(p,true),f=buf[p+2],dlc=buf[p+3],raw=dv.getUint32(p+4,true);
+        let fl=0; if(f&1)fl|=F_TX; if(f&0x80)fl|=F_RTR; if(raw&0x80000000)fl|=F_EXT;
+        S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,p+8,(fl&F_RTR)?0:Math.min(dlc,8));break;}
+      case 100:{ // CAN_FD_MESSAGE
+        const ch=dv.getUint16(p,true),f=buf[p+2],dlc=buf[p+3],raw=dv.getUint32(p+4,true),fdf=buf[p+13],vb=buf[p+14];
+        let fl=0; if(f&1)fl|=F_TX; if(f&0x80)fl|=F_RTR; if(raw&0x80000000)fl|=F_EXT;
+        if(fdf&1)fl|=F_FD; if(fdf&2)fl|=F_BRS; if(fdf&4)fl|=F_ESI;
+        S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,p+20,Math.min(vb,64));break;}
+      case 101:{ // CAN_FD_MESSAGE_64
+        const ch=buf[p],dlc=buf[p+1],vb=buf[p+2],raw=dv.getUint32(p+4,true),f=dv.getUint32(p+12,true),dir=buf[p+34];
+        let fl=0; if(dir)fl|=F_TX; if(f&0x10)fl|=F_RTR; if(raw&0x80000000)fl|=F_EXT;
+        if(f&0x1000)fl|=F_FD; if(f&0x2000)fl|=F_BRS; if(f&0x4000)fl|=F_ESI;
+        const dp=p+40, n=Math.max(0,Math.min(vb,64,pos+os-dp));
+        S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,dp,n);break;}
+      case 2: case 73: case 104:{ // CAN_ERROR / ERROR_EXT / FD_ERROR_64
+        const ch=ot===104?buf[p]:dv.getUint16(p,true); S.push(t,ch,0,F_ERR,0,null,0,0);break;}
+      default: stat.other=(stat.other||0)+1;
+    }
+    pos+=os; if(ot!==101)pos+=os%4;
+  }
+  return Math.min(pos,L);
+}
+async function parseBLF(file,onProg){
+  const ab=await file.arrayBuffer(),u8=new Uint8Array(ab),dv=new DataView(ab);
+  if(String.fromCharCode(...u8.subarray(0,4))!=='LOGG')throw new Error('BLFシグネチャ(LOGG)がありません');
+  const S=new MsgStore(),stat={};
+  const hsz=dv.getUint32(4,true);
+  const sy=o=>{const g=k=>dv.getUint16(o+k*2,true);return g(0)?`${g(0)}-${String(g(1)).padStart(2,'0')}-${String(g(3)).padStart(2,'0')} ${String(g(4)).padStart(2,'0')}:${String(g(5)).padStart(2,'0')}:${String(g(6)).padStart(2,'0')}.${String(g(7)).padStart(3,'0')}`:''};
+  S.meta.date=sy(40);S.meta.objCount=dv.getUint32(32,true);
+  let pos=hsz,tail=new Uint8Array(0),cnt=0;
+  const feed=async(chunk)=>{
+    let b; if(tail.length){b=new Uint8Array(tail.length+chunk.length);b.set(tail);b.set(chunk,tail.length);}else b=chunk;
+    const used=blfInner(b,new DataView(b.buffer,b.byteOffset,b.byteLength),S,stat);
+    tail=b.slice(used);
+  };
+  while(pos+16<=u8.length){
+    if(!(u8[pos]===0x4C&&u8[pos+1]===0x4F&&u8[pos+2]===0x42&&u8[pos+3]===0x4A)){pos++;continue;}
+    const os=dv.getUint32(pos+8,true),ot=dv.getUint32(pos+12,true);
+    if(os<16||pos+os>u8.length)break;
+    if(ot===10){
+      const cm=dv.getUint16(pos+16,true),d=u8.subarray(pos+32,pos+os);
+      await feed(cm===2?await inflate(d):(cm===0?d.slice():new Uint8Array(0)));
+    } else await feed(u8.slice(pos,pos+os+(os%4)));
+    pos+=os+(os%4);
+    if(++cnt%64===0){onProg&&onProg(pos/u8.length);await tick();}
+  }
+  S.meta.format='BLF';S.meta.skipped=stat.other||0;S.finish();return S;
+}
+
+// ---------- DBC ----------
+function parseDBC(text,into){
+  const M=into||new Map(); let cur=null;
+  for(const line of text.split(/\r?\n/)){
+    let m;
+    if(m=/^BO_\s+(\d+)\s+(\w+)\s*:\s*(\d+)\s+(\S+)/.exec(line)){
+      const raw=Number(m[1]); if(raw===3221225472){cur=null;continue;} // VECTOR__INDEPENDENT_SIG_MSG
+      cur={raw,name:m[2],dlc:+m[3],tx:m[4],sigs:[]};M.set(raw,cur);
+    } else if(m=/^\s+SG_\s+(\w+)\s*(M|m\d+M?)?\s*:\s*(\d+)\|(\d+)@([01])([+-])\s*\(\s*([^,]+?)\s*,\s*([^)]+?)\s*\)\s*\[\s*([^|]*)\|([^\]]*)\]\s*"([^"]*)"/.exec(line)){
+      if(!cur)continue;
+      const s={name:m[1],start:+m[3],len:+m[4],intel:m[5]==='1',signed:m[6]==='-',factor:parseFloat(m[7]),offset:parseFloat(m[8]),min:parseFloat(m[9]),max:parseFloat(m[10]),unit:m[11],vt:0,vals:null,mux:null,muxVal:null};
+      if(m[2]==='M')s.mux=true; else if(m[2]){s.muxVal=parseInt(m[2].slice(1));if(m[2].endsWith('M'))s.mux=true;}
+      cur.sigs.push(s);
+    } else if(m=/^VAL_\s+(\d+)\s+(\w+)\s+(.*);/.exec(line)){
+      const msg=M.get(Number(m[1]));const s=msg&&msg.sigs.find(x=>x.name===m[2]);
+      if(s){s.vals=new Map();const re=/(-?\d+)\s+"([^"]*)"/g;let v;while(v=re.exec(m[3]))s.vals.set(+v[1],v[2]);}
+    } else if(m=/^SIG_VALTYPE_\s+(\d+)\s+(\w+)\s*:?\s*(\d)/.exec(line)){
+      const msg=M.get(Number(m[1]));const s=msg&&msg.sigs.find(x=>x.name===m[2]); if(s)s.vt=+m[3];
+    } else if(/^\S/.test(line))cur=null;
+  }
+  return M;
+}
+function rawSig(s,b){
+  const big=s.len>52; let v=big?0n:0;
+  if(s.intel){
+    for(let i=s.len-1;i>=0;i--){const bp=s.start+i,by=bp>>3;const bit=by<b.length?(b[by]>>(bp&7))&1:0;v=big?(v<<1n)|BigInt(bit):v*2+bit;}
+  } else {
+    let bp=s.start;
+    for(let i=0;i<s.len;i++){const by=bp>>3;const bit=by<b.length?(b[by]>>(bp&7))&1:0;v=big?(v<<1n)|BigInt(bit):v*2+bit;bp=(bp&7)===0?bp+15:bp-1;}
+  }
+  return v;
+}
+const _f=new DataView(new ArrayBuffer(8));
+function sigValue(s,b){
+  let v=rawSig(s,b);
+  if(s.vt===1){_f.setUint32(0,Number(v));v=_f.getFloat32(0);}
+  else if(s.vt===2){_f.setBigUint64(0,BigInt(v));v=_f.getFloat64(0);}
+  else{ if(typeof v==='bigint'){if(s.signed&&v>=(1n<<BigInt(s.len-1)))v-=(1n<<BigInt(s.len));v=Number(v);}
+        else if(s.signed&&v>=2**(s.len-1))v-=2**s.len; }
+  return {raw:v,phys:v*s.factor+s.offset};
+}
+function decodeMsg(def,b){
+  const out=[];let mv=null;const mx=def.sigs.find(s=>s.mux===true&&s.muxVal==null);
+  if(mx)mv=sigValue(mx,b).raw;
+  for(const s of def.sigs){
+    if(s.muxVal!=null&&s.muxVal!==mv)continue;
+    const r=sigValue(s,b);out.push({sig:s,raw:r.raw,phys:r.phys,text:s.vals&&s.vals.get(r.raw)});
+  }
+  return out;
+}
+const fmtNum=v=>Number.isInteger(v)?String(v):(Math.abs(v)>=1000?v.toFixed(1):+v.toPrecision(6)+'');
+
+// ---------- ISO-TP / UDS ----------
+const UDS={0x10:'DiagnosticSessionControl',0x11:'ECUReset',0x14:'ClearDiagnosticInformation',0x19:'ReadDTCInformation',0x22:'ReadDataByIdentifier',0x23:'ReadMemoryByAddress',0x24:'ReadScalingDataByIdentifier',0x27:'SecurityAccess',0x28:'CommunicationControl',0x29:'Authentication',0x2A:'ReadDataByPeriodicIdentifier',0x2C:'DynamicallyDefineDataIdentifier',0x2E:'WriteDataByIdentifier',0x2F:'InputOutputControlByIdentifier',0x31:'RoutineControl',0x34:'RequestDownload',0x35:'RequestUpload',0x36:'TransferData',0x37:'RequestTransferExit',0x38:'RequestFileTransfer',0x3D:'WriteMemoryByAddress',0x3E:'TesterPresent',0x83:'AccessTimingParameter',0x84:'SecuredDataTransmission',0x85:'ControlDTCSetting',0x86:'ResponseOnEvent',0x87:'LinkControl',
+ 0x01:'OBD $01 CurrentData',0x02:'OBD $02 FreezeFrame',0x03:'OBD $03 StoredDTC',0x04:'OBD $04 ClearDTC',0x05:'OBD $05 O2Monitor',0x06:'OBD $06 TestResults',0x07:'OBD $07 PendingDTC',0x08:'OBD $08 Control',0x09:'OBD $09 VehicleInfo',0x0A:'OBD $0A PermanentDTC'};
+const NRC={0x10:'generalReject',0x11:'serviceNotSupported',0x12:'subFunctionNotSupported',0x13:'incorrectMessageLengthOrInvalidFormat',0x14:'responseTooLong',0x21:'busyRepeatRequest',0x22:'conditionsNotCorrect',0x24:'requestSequenceError',0x25:'noResponseFromSubnetComponent',0x26:'failurePreventsExecutionOfRequestedAction',0x31:'requestOutOfRange',0x33:'securityAccessDenied',0x34:'authenticationRequired',0x35:'invalidKey',0x36:'exceededNumberOfAttempts',0x37:'requiredTimeDelayNotExpired',0x70:'uploadDownloadNotAccepted',0x71:'transferDataSuspended',0x72:'generalProgrammingFailure',0x73:'wrongBlockSequenceCounter',0x78:'responsePending',0x7E:'subFunctionNotSupportedInActiveSession',0x7F:'serviceNotSupportedInActiveSession',0x81:'rpmTooHigh',0x82:'rpmTooLow',0x83:'engineIsRunning',0x84:'engineIsNotRunning',0x85:'engineRunTimeTooLow',0x86:'temperatureTooHigh',0x87:'temperatureTooLow',0x88:'vehicleSpeedTooHigh',0x89:'vehicleSpeedTooLow',0x8A:'throttlePedalTooHigh',0x8B:'throttlePedalTooLow',0x8C:'transmissionRangeNotInNeutral',0x8D:'transmissionRangeNotInGear',0x8F:'brakeSwitchNotClosed',0x90:'shifterLeverNotInPark',0x91:'torqueConverterClutchLocked',0x92:'voltageTooHigh',0x93:'voltageTooLow'};
+const SUB={0x10:{1:'Default',2:'Programming',3:'Extended'},0x11:{1:'HardReset',2:'KeyOffOnReset',3:'SoftReset',4:'EnableRapidPowerShutDown',5:'DisableRapidPowerShutDown'},
+ 0x19:{1:'NumberOfDTCByStatusMask',2:'DTCByStatusMask',3:'DTCSnapshotIdentification',4:'DTCSnapshotRecordByDTCNumber',6:'DTCExtDataRecordByDTCNumber',0x0A:'SupportedDTC',0x42:'WWHOBDDTCByMaskRecord',0x55:'WWHOBDDTCWithPermanentStatus'},
+ 0x28:{0:'EnableRxAndTx',1:'EnableRxDisableTx',2:'DisableRxEnableTx',3:'DisableRxAndTx'},0x31:{1:'Start',2:'Stop',3:'RequestResults'},0x85:{1:'ON',2:'OFF'},0x3E:{0:'ZeroSubFunction'}};
+const DID={0xF186:'ActiveDiagnosticSession',0xF187:'SparePartNumber',0xF188:'ECUSoftwareNumber',0xF189:'ECUSoftwareVersion',0xF18A:'SystemSupplierId',0xF18B:'ECUManufacturingDate',0xF18C:'ECUSerialNumber',0xF190:'VIN',0xF191:'ECUHardwareNumber',0xF192:'SupplierHWNumber',0xF193:'SupplierHWVersion',0xF194:'SupplierSWNumber',0xF195:'SupplierSWVersion',0xF197:'SystemName',0xF198:'RepairShopCode',0xF199:'ProgrammingDate',0xF19E:'ODXFile',0xF1A0:'DataIdentifier'};
+const PID={0x00:'Supported 01-20',0x04:'Engine load',0x05:'Coolant temp',0x0B:'MAP',0x0C:'Engine RPM',0x0D:'Vehicle speed',0x0F:'Intake air temp',0x10:'MAF',0x11:'Throttle pos',0x1C:'OBD standard',0x20:'Supported 21-40',0x2F:'Fuel level',0x40:'Supported 41-60',0x42:'Module voltage',0x46:'Ambient temp',0x5C:'Oil temp'};
+function pidVal(p,d){const A=d[0],B=d[1];if(A===undefined)return'';
+  switch(p){case 4:case 0x11:case 0x2F:return(A*100/255).toFixed(1)+' %';case 5:case 0x0F:case 0x46:case 0x5C:return(A-40)+' °C';case 0x0B:return A+' kPa';
+  case 0x0C:return B===undefined?'':((A*256+B)/4)+' rpm';case 0x0D:return A+' km/h';case 0x10:return B===undefined?'':((A*256+B)/100)+' g/s';case 0x42:return B===undefined?'':((A*256+B)/1000)+' V';}return'';}
+const ascii=b=>{let s='';for(const c of b){if(c<32||c>126)return null;s+=String.fromCharCode(c);}return s;};
+const hx=b=>Array.from(b,v=>hex(v,2)).join(' ');
+function dtc3(a,b,c){return 'PCBU'[a>>6]+((a>>4)&3)+hex(a&15,1)+hex(b,2)+'-'+hex(c,2);}
+function dtc2(a,b){return 'PCBU'[a>>6]+((a>>4)&3)+hex(a&15,1)+hex(b,2);}
+const STB=['TF','TFTOC','PDTC','CDTC','TNCSLC','TFSLC','TNCTOC','WIR'];
+const stTxt=s=>STB.filter((_,i)=>s>>i&1).join('|')||'-';
+function uds(p){ // -> {kind,sid,svc,detail}
+  if(!p.length)return{kind:'?',svc:'',detail:''};
+  let s=p[0];
+  if(s===0x7F){const rs=p[1],c=p[2];return{kind:'Neg',sid:rs,nrc:c,svc:UDS[rs]||('SID '+hex(rs??0,2)),detail:`NRC ${hex(c??0,2)} ${NRC[c]||''}`};}
+  const pos=(s>=0x40&&s<0x80)||(s>=0xC0);const sid=pos?s-0x40:s;const name=UDS[sid]||('SID '+hex(sid,2));
+  const d=p.subarray(1);let det='';
+  const sf=d[0]&0x7F,spr=!pos&&(d[0]&0x80)&&SUB[sid]?' [SPRMIB]':'';
+  switch(sid){
+    case 0x10:case 0x11:case 0x28:case 0x85:case 0x3E: det=(SUB[sid]&&SUB[sid][sf])||('sub '+hex(sf??0,2));det+=spr;
+      if(sid===0x10&&pos&&d.length>=5)det+=` P2=${(d[1]<<8|d[2])}ms P2*=${(d[3]<<8|d[4])*10}ms`;break;
+    case 0x27: det=(sf&1?'requestSeed':'sendKey')+` L${sf}`+spr+(d.length>1?' '+hx(d.subarray(1,17))+(d.length>17?' …':''):'');break;
+    case 0x22: if(!pos){const ids=[];for(let i=0;i+1<d.length;i+=2){const v=d[i]<<8|d[i+1];ids.push(hex(v,4)+(DID[v]?' '+DID[v]:''));}det='DID '+ids.join(', ');}
+      else if(d.length>=2){const v=d[0]<<8|d[1],r=d.subarray(2),a=ascii(r);det=`DID ${hex(v,4)}${DID[v]?' '+DID[v]:''} = `+(a&&a.length>2?`"${a}"`:hx(r.subarray(0,24))+(r.length>24?' …':''));}break;
+    case 0x2E:case 0x2F: if(d.length>=2){const v=d[0]<<8|d[1];det=`DID ${hex(v,4)}${DID[v]?' '+DID[v]:''}`+(d.length>2?' '+hx(d.subarray(2,18)):'');}break;
+    case 0x31: det=((SUB[0x31][sf])||'sub '+hex(sf??0,2))+spr+(d.length>=3?` RID ${hex(d[1]<<8|d[2],4)}`:'')+(d.length>3?' '+hx(d.subarray(3,19)):'');break;
+    case 0x14: if(d.length>=3)det='Group '+hex(d[0]<<16|d[1]<<8|d[2],6);break;
+    case 0x19: det=(SUB[0x19][sf]||'sub '+hex(sf??0,2))+spr;
+      if(!pos&&(sf===1||sf===2)&&d.length>1)det+=` mask=${hex(d[1],2)}`;
+      if(pos&&sf===1&&d.length>=5)det+=` count=${d[3]<<8|d[4]}`;
+      if(pos&&sf===2&&d.length>=2){const L=[];for(let i=2;i+3<d.length;i+=4)L.push(`${dtc3(d[i],d[i+1],d[i+2])}(${hex(d[i+3],2)}:${stTxt(d[i+3])})`);det+=` avail=${hex(d[1],2)} `+(L.length?`${L.length}件: `+L.join(' '):'DTCなし');}
+      break;
+    case 0x36: det=`BSC=${hex(d[0]??0,2)} ${d.length-1}B`;break;
+    case 0x34:case 0x35: det=pos?`maxBlockLen fmt=${hex(d[0]??0,2)}`:`dfi=${hex(d[0]??0,2)} alfid=${hex(d[1]??0,2)}`;break;
+    case 0x01:case 0x02: { if(!pos){det='PID '+Array.from(d,v=>hex(v,2)+(PID[v]?' '+PID[v]:'')).join(', ');}
+      else{const pid=d[0];const v=pidVal(pid,d.subarray(sid===2?2:1));det=`PID ${hex(pid??0,2)}${PID[pid]?' '+PID[pid]:''}`+(v?` = ${v}`:' '+hx(d.subarray(1)));} break;}
+    case 0x03:case 0x07:case 0x0A: if(pos){let i=0;const n=d.length%2?d[0]:null;if(n!=null)i=1;const L=[];for(;i+1<d.length;i+=2){if(d[i]||d[i+1])L.push(dtc2(d[i],d[i+1]));}det=L.length?L.join(' '):'DTCなし';}break;
+    case 0x09: det='InfoType '+hex(d[0]??0,2)+(pos&&d.length>2?' '+(ascii(d.subarray(2))?`"${ascii(d.subarray(2))}"`:hx(d.subarray(1))):'');break;
+    default: det=hx(d.subarray(0,24))+(d.length>24?' …':'');
+  }
+  return{kind:pos?'Pos':'Req',sid,svc:name,detail:det};
+}
+function parseIdList(txt){ // "7DF,7E0-7EF,18DA0000-18DBFFFF" -> [[lo,hi]]
+  const R=[];for(const p of txt.split(/[,\s]+/)){if(!p)continue;const m=/^([0-9a-f]+)(?:-([0-9a-f]+))?$/i.exec(p.replace(/x$/i,''));if(m)R.push([parseInt(m[1],16),parseInt(m[2]||m[1],16)]);}return R;
+}
+function diagDecode(S,ranges,opts={}){
+  const out=[],st=new Map(),inR=id=>ranges.some(r=>id>=r[0]&&id<=r[1]);
+  const lastReq=new Map(); // sid -> {t}
+  for(let i=0;i<S.n;i++){
+    const fl=S.fl[i]; if(fl&(F_ERR|F_RTR))continue; const id=S.id[i]; if(!inR(id))continue;
+    const d=S.bytes(i); if(!d.length)continue;
+    const k=S.key(i),pci=d[0]>>4,t=S.t[i];
+    const emit=(pl,t0,note)=>{
+      const u=uds(pl); const r={t,t0,i,ch:S.ch[i],id,ext:!!(fl&F_EXT),tx:!!(fl&F_TX),len:pl.length,pl,...u,note:note||''};
+      if(u.kind==='Req'){lastReq.set(u.sid,t0);} else if(u.kind==='Pos'||u.kind==='Neg'){const rq=lastReq.get(u.sid);if(rq!=null)r.dt=(t-rq)*1000; if(u.kind==='Pos'||u.nrc!==0x78)lastReq.delete(u.sid);}
+      out.push(r);
+    };
+    if(pci===0){let n=d[0]&15,o=1;if(n===0&&d.length>8){n=d[1];o=2;} if(n===0)continue; emit(d.subarray(o,o+n),t);}
+    else if(pci===1){let n=((d[0]&15)<<8)|d[1],o=2;if(n===0){n=(d[2]<<24|d[3]<<16|d[4]<<8|d[5])>>>0;o=6;}
+      const b=new Uint8Array(n);const c=Math.min(n,d.length-o);b.set(d.subarray(o,o+c));st.set(k,{b,got:c,sn:1,t0:t});}
+    else if(pci===2){const s=st.get(k);if(!s){out.push({t,i,ch:S.ch[i],id,ext:!!(fl&F_EXT),tx:!!(fl&F_TX),kind:'Err',svc:'ISO-TP',detail:'CF without FF',pl:d,len:d.length});continue;}
+      const sn=d[0]&15;if(sn!==s.sn){out.push({t,i,ch:S.ch[i],id,ext:!!(fl&F_EXT),tx:!!(fl&F_TX),kind:'Err',svc:'ISO-TP',detail:`SN不一致 期待${s.sn} 受信${sn}`,pl:d,len:d.length});st.delete(k);continue;}
+      const c=Math.min(s.b.length-s.got,d.length-1);s.b.set(d.subarray(1,1+c),s.got);s.got+=c;s.sn=(s.sn+1)&15;
+      if(s.got>=s.b.length){st.delete(k);emit(s.b,s.t0,'MF');}}
+    else if(pci===3&&opts.fc){const fs=['CTS','WAIT','OVFLW'][d[0]&15]||'?';const stm=d[2];out.push({t,i,ch:S.ch[i],id,ext:!!(fl&F_EXT),tx:!!(fl&F_TX),kind:'FC',svc:'FlowControl',detail:`${fs} BS=${d[1]} STmin=${stm<=0x7F?stm+'ms':(stm>=0xF1&&stm<=0xF9?(stm-0xF0)*100+'µs':hex(stm,2))}`,pl:d,len:d.length});}
+  }
+  return out;
+}
+
+// ---------- ARXML (AUTOSAR 3.x / 4.x CAN) ----------
+function parseARXML(text){
+  const B=new Map(),st={frames:0,dup:0,container:0,groups:0};
+  const doc=new DOMParser().parseFromString(text,'application/xml');
+  if(doc.getElementsByTagName('parsererror').length)throw new Error('ARXMLのXML解析に失敗しました');
+  const kid=(e,n)=>{if(!e)return null;for(const c of e.children)if(c.localName===n)return c;return null;};
+  const all=(e,n)=>e?Array.from(e.getElementsByTagNameNS('*',n)):[];
+  const desc=(e,n)=>e?e.getElementsByTagNameNS('*',n)[0]||null:null;
+  const tx=e=>e?e.textContent.trim():null;
+  const num=e=>{const s=tx(e);if(s==null||s==='')return NaN;const v=Number(s);return isNaN(v)?parseFloat(s):v;};
+  const P=new Map();
+  (function walk(el,path){for(const c of el.children){let p=path;const sn=kid(c,'SHORT-NAME');if(sn){p=path+'/'+sn.textContent.trim();P.set(p,c);}walk(c,p);}})(doc.documentElement,'');
+  let byTail=null;
+  const ref=e=>{const s=tx(e);if(!s)return null;if(P.has(s))return P.get(s);
+    if(!byTail){byTail=new Map();for(const [p,el] of P){const t=p.slice(p.lastIndexOf('/')+1);if(!byTail.has(t))byTail.set(t,[]);byTail.get(t).push([p,el]);}}
+    const L=byTail.get(s.slice(s.lastIndexOf('/')+1))||[];const h=L.find(([p])=>p.endsWith('/'+s.replace(/^\/+/,'')));return h?h[1]:(L[0]?L[0][1]:null);};
+  const name=e=>tx(kid(e,'SHORT-NAME'));
+  const compu=cm=>{const r={factor:1,offset:0,vals:null,unit:''};if(!cm)return r;let lin=false;
+    for(const sc of all(kid(cm,'COMPU-INTERNAL-TO-PHYS'),'COMPU-SCALE')){
+      const rc=desc(sc,'COMPU-RATIONAL-COEFFS');
+      if(rc&&!lin){const n=all(kid(rc,'COMPU-NUMERATOR'),'V').map(num),d=all(kid(rc,'COMPU-DENOMINATOR'),'V').map(num);const dd=d.length?d[0]:1;
+        if(dd){r.offset=(n[0]||0)/dd;r.factor=(n.length>1?n[1]:1)/dd;lin=true;}}
+      const vt=desc(sc,'VT');if(vt&&!rc){const lo=num(kid(sc,'LOWER-LIMIT')),hi=num(kid(sc,'UPPER-LIMIT'));if(!isNaN(lo)&&(isNaN(hi)||hi===lo)){(r.vals||(r.vals=new Map())).set(lo,tx(vt));}}}
+    const u=ref(kid(cm,'UNIT-REF'));if(u)r.unit=tx(kid(u,'DISPLAY-NAME'))||name(u)||'';return r;};
+  const loadSig=(mp,off,muxVal,sigs)=>{
+    const is=ref(kid(mp,'I-SIGNAL-REF')||kid(mp,'SIGNAL-REF'));if(!is){st.groups++;return;}
+    const sys=ref(kid(is,'SYSTEM-SIGNAL-REF'));if(sys&&sys.localName!=='SYSTEM-SIGNAL')return;
+    const start=num(kid(mp,'START-POSITION'));if(isNaN(start))return;
+    const bo=tx(kid(mp,'PACKING-BYTE-ORDER'));
+    let len=num(kid(is,'LENGTH'));if(isNaN(len)&&sys)len=num(kid(sys,'LENGTH'));if(isNaN(len))return;
+    let signed=false,vt=0;const bt=ref(desc(is,'BASE-TYPE-REF'));const enc=bt&&tx(desc(bt,'BASE-TYPE-ENCODING'));
+    if(enc==='2C'||enc==='1C'||enc==='SM')signed=true;else if(enc==='IEEE754')vt=len===64?2:1;
+    let cm=null;if(sys){cm=ref(desc(sys,'COMPU-METHOD-REF'));if(!cm){const dt=ref(desc(sys,'DATA-TYPE-REF'));cm=dt&&ref(desc(dt,'COMPU-METHOD-REF'));}}
+    if(!cm)cm=ref(desc(is,'COMPU-METHOD-REF'));
+    const c=compu(cm);if(!c.unit&&sys){const u=ref(desc(sys,'UNIT-REF'));if(u)c.unit=tx(kid(u,'DISPLAY-NAME'))||name(u)||'';}
+    sigs.push({name:(sys&&name(sys))||name(is),start:start+off,len,intel:bo!=='MOST-SIGNIFICANT-BYTE-FIRST',signed,factor:c.factor,offset:c.offset,min:NaN,max:NaN,unit:c.unit,vt,vals:c.vals,mux:null,muxVal});
+  };
+  const loadPdu=(pdu,off,muxVal,sigs,depth)=>{
+    if(!pdu||depth>4)return;const t=pdu.localName;
+    if(t==='MULTIPLEXED-I-PDU'){
+      const sb=tx(kid(pdu,'SELECTOR-FIELD-BYTE-ORDER'));
+      sigs.push({name:name(pdu)+'_selector',start:num(kid(pdu,'SELECTOR-FIELD-START-POSITION'))+off,len:num(kid(pdu,'SELECTOR-FIELD-LENGTH')),intel:sb!=='MOST-SIGNIFICANT-BYTE-FIRST',signed:false,factor:1,offset:0,min:NaN,max:NaN,unit:'',vt:0,vals:null,mux:true,muxVal:null});const sel=sigs[sigs.length-1];
+      for(const sp of [...all(pdu,'STATIC-PART'),...all(pdu,'STATIC-PARTS')])loadPdu(ref(kid(sp,'I-PDU-REF')),off,muxVal,sigs,depth+1);
+      for(const a of all(pdu,'DYNAMIC-PART-ALTERNATIVE')){const tmp=[];loadPdu(ref(kid(a,'I-PDU-REF')),off,num(kid(a,'SELECTOR-FIELD-CODE')),tmp,depth+1);
+        for(const g of tmp){if(g.start===sel.start&&g.len===sel.len){if(g.vals&&!sel.vals)sel.vals=g.vals;continue;}sigs.push(g);}}
+    } else if(t==='SECURED-I-PDU'){const pt=ref(kid(pdu,'PAYLOAD-REF'));loadPdu(pt&&ref(kid(pt,'I-PDU-REF')),off,muxVal,sigs,depth+1);}
+    else if(t==='CONTAINER-I-PDU'){st.container++;}
+    else for(const mp of all(pdu,'I-SIGNAL-TO-I-PDU-MAPPING'))loadSig(mp,off,muxVal,sigs);
+  };
+  for(const ft of all(doc,'CAN-FRAME-TRIGGERING')){
+    const id=num(kid(ft,'IDENTIFIER'));if(isNaN(id))continue;
+    const ext=tx(kid(ft,'CAN-ADDRESSING-MODE'))==='EXTENDED'||id>0x7FF;
+    const fr=ref(kid(ft,'FRAME-REF'));if(!fr)continue;
+    const sigs=[];for(const pm of all(fr,'PDU-TO-FRAME-MAPPING'))loadPdu(ref(kid(pm,'PDU-REF')),num(kid(pm,'START-POSITION'))||0,null,sigs,0);
+    const raw=ext?id+0x80000000:id;
+    let cl=ft;while(cl&&cl.localName!=='CAN-CLUSTER')cl=cl.parentElement;const cn=(cl&&name(cl))||'CAN';
+    if(!B.has(cn))B.set(cn,new Map());const M=B.get(cn);
+    if(M.has(raw)){st.dup++;continue;}
+    M.set(raw,{raw,name:name(fr)||name(ft),dlc:num(kid(fr,'FRAME-LENGTH'))||8,tx:'',sigs});st.frames++;
+  }
+  return{buses:[...B].map(([name,map])=>({name,map})),st};
+}
+async function readText(f){const b=new Uint8Array(await f.arrayBuffer());
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(e){return new TextDecoder('shift_jis').decode(b);}}
+
+if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx};
+
+</script>
+<script>
+{
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S=null,DBS=[],EFF=new Map(),FILE='',view=new Uint32Array(0),selRow=-1,STATS=[],DIAG=[],dview=[],diagDirty=true;
+let DL=null,sampleDbc=false;const dropSample=()=>{if(sampleDbc){DBS=[];EFF.clear();sampleDbc=false;const n=document.getElementById('nDb');if(n)n.textContent=0;}}; try{if(window.claude&&claude.use)claude.use('downloads').then(d=>DL=d).catch(()=>{});}catch(e){}
+const toast=m=>{const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2600)};
+const prog=p=>$('#prog').style.width=(p==null?0:Math.round(p*100))+'%';
+function effMap(ch){let m=EFF.get(ch);if(m)return m;m=new Map();
+  for(const t of ch===0?[0]:[ch,0])for(const db of DBS)if(db.ch===t)for(const [r,d] of db.map)if(!m.has(r))m.set(r,d);
+  EFF.set(ch,m);return m;}
+const look=(ch,raw)=>effMap(ch).get(raw);
+const def=i=>look(S.ch[i],S.key(i)%4294967296);
+const defK=k=>look(keyCh(k),keyRaw(k));
+const nm=k=>{const d=defK(k);return d?d.name:''};
+function nameTest(names){if(!names.length)return null;const C=new Map();return i=>{const k=S.key(i);let v=C.get(k);if(v===undefined){const d=defK(k);v=!!d&&names.some(n=>d.name.toLowerCase().includes(n));C.set(k,v);}return v;};}
+const dirS=i=>S.fl[i]&F_TX?'Tx':'Rx';
+const typS=i=>{const f=S.fl[i];return f&F_ERR?'ERR':f&F_RTR?'RTR':f&F_FD?(f&F_BRS?'FD+BRS':'FD'):'CAN'};
+
+/* ---------- virtual table ---------- */
+class VT{
+  constructor(host,cols,get,o={}){
+    this.cols=cols;this.get=get;this.o=o;this.n=0;this.sel=-1;this.RH=22;this.MAX=8e6;
+    host.innerHTML=`<div class="vt" style="--cols:${cols.map(c=>c.w).join(' ')}"><div class="vh">${cols.map(c=>`<div class="${c.c||''}">${c.h}</div>`).join('')}</div><div class="vb" tabindex="0"><div class="vl"></div><div class="vs"></div></div></div>`;
+    this.vh=host.querySelector('.vh');this.sc=host.querySelector('.vb');this.vl=host.querySelector('.vl');this.vs=host.querySelector('.vs');
+    this.sc.addEventListener('scroll',()=>this.req());new ResizeObserver(()=>this.req()).observe(this.sc);
+    this.vl.addEventListener('mousedown',e=>{const r=e.target.closest('.vrw');if(r){this.select(+r.dataset.i);this.sc.focus({preventScroll:true});}});
+    this.sc.addEventListener('keydown',e=>{if(this.sel<0)return;const pg=Math.floor(this.sc.clientHeight/this.RH)-1;
+      const m={ArrowDown:1,ArrowUp:-1,PageDown:pg,PageUp:-pg,Home:-1e12,End:1e12}[e.key];if(m==null)return;e.preventDefault();this.select(Math.max(0,Math.min(this.n-1,this.sel+m)),true);});
+  }
+  setN(n,keep){this.n=n;if(!keep){this.sel=-1;this.sc.scrollTop=0;}this.vs.style.height=Math.min(n*this.RH,this.MAX)+'px';this.vh.style.paddingRight=(this.sc.offsetWidth-this.sc.clientWidth)+'px';this.req();}
+  req(){if(!this.raf)this.raf=requestAnimationFrame(()=>{this.raf=0;this.render()});}
+  geo(){const H=this.sc.clientHeight,vis=Math.ceil(H/this.RH)+1,tot=this.n*this.RH,sc=tot>this.MAX;return{H,vis,sc};}
+  render(){
+    const {H,vis,sc}=this.geo(),st=this.sc.scrollTop;let first,off;
+    if(!sc){first=Math.floor(st/this.RH);off=-(st-first*this.RH);}else{const mx=this.MAX-H;first=Math.round(st/mx*Math.max(0,this.n-vis+1));off=0;}
+    if(!this.n){this.vl.innerHTML=this.o.empty?`<div class="hint" style="position:absolute;left:0;right:0;padding:40px 16px;text-align:center">${this.o.empty}</div>`:'';return;}
+    first=Math.max(0,Math.min(first,Math.max(0,this.n-1)));let h='';
+    for(let k=0;k<vis&&first+k<this.n;k++){const i=first+k;const c=this.get(i);
+      h+=`<div class="vrw ${this.o.cls?this.o.cls(i):''}${i===this.sel?' sel':''}" data-i="${i}" style="top:${off+k*this.RH}px">${c.map((x,j)=>`<div class="${this.cols[j].c||''}">${x}</div>`).join('')}</div>`;}
+    this.vl.innerHTML=h;
+  }
+  reveal(i){const {H,vis,sc}=this.geo();
+    if(!sc){const y=i*this.RH;if(y<this.sc.scrollTop)this.sc.scrollTop=y;else if(y+this.RH>this.sc.scrollTop+H)this.sc.scrollTop=y+this.RH-H;}
+    else{const mx=this.MAX-H;const fi=Math.round(this.sc.scrollTop/mx*Math.max(0,this.n-vis+1));if(i<fi||i>=fi+vis-1)this.sc.scrollTop=Math.max(0,i-2)/Math.max(1,this.n-vis+1)*mx;}
+    this.req();}
+  select(i,rev){this.sel=i;if(rev!==false)this.reveal(i);this.req();this.o.onSel&&this.o.onSel(i);}
+}
+
+/* ---------- trace ---------- */
+const TV=new VT($('#trace'),[{h:'#',w:'64px',c:'r dim'},{h:'時刻[s]',w:'96px',c:'r'},{h:'Δt[ms]',w:'70px',c:'r dim'},{h:'Ch',w:'34px',c:'c'},{h:'ID',w:'92px'},{h:'名前',w:'minmax(60px,130px)'},{h:'方向',w:'40px',c:'c'},{h:'種別',w:'62px'},{h:'DLC',w:'40px',c:'r'},{h:'データ',w:'minmax(200px,1fr)'}],
+  r=>{const i=view[r],p=S.prev[i];return[i+1,S.t[i].toFixed(6),p>=0?((S.t[i]-S.t[p])*1000).toFixed(2):'',S.ch[i],S.fl[i]&F_ERR?'—':fmtId(S.id[i],S.fl[i]&F_EXT),esc(S.fl[i]&F_ERR?'ErrorFrame':nm(S.key(i))),dirS(i),typS(i),S.fl[i]&F_ERR?'':S.len[i]!==S.dlc[i]?S.len[i]:S.dlc[i],hx(S.bytes(i))]},
+  {empty:'ログ未読込 — 「ログを開く」または .asc / .blf をドラッグ＆ドロップ',cls:r=>{const f=S.fl[view[r]];return f&F_ERR?'er':f&F_TX?'tx':''},onSel:r=>{selRow=view[r];showDetail(selRow)}});
+
+function tokens(txt){const inc=[],exc=[],names=[];for(let t of txt.split(/[,\s]+/)){if(!t)continue;let neg=t[0]==='!';if(neg)t=t.slice(1);const m=/^([0-9a-f]+)x?(?:-([0-9a-f]+)x?)?$/i.exec(t);
+  if(m){(neg?exc:inc).push([parseInt(m[1],16),parseInt(m[2]||m[1],16)]);}else if(!neg)names.push(t.toLowerCase());}return{inc,exc,names};}
+function dataPat(txt){const p=txt.trim().split(/\s+/).filter(Boolean);if(!p.length)return null;return p.map(x=>/^\?+$/.test(x)?-1:parseInt(x,16));}
+function applyFilter(){
+  if(!S)return;const {inc,exc,names}=tokens($('#fId').value),ch=$('#fCh').value,dir=$('#fDir').value,typ=$('#fTyp').value,pat=dataPat($('#fData').value);
+  const nameKeys=nameTest(names);
+  const idx=new Uint32Array(S.n);let m=0;const chN=ch===''?-1:+ch;
+  for(let i=0;i<S.n;i++){const f=S.fl[i],id=S.id[i];
+    if(chN>=0&&S.ch[i]!==chN)continue; if(dir&&(dir==='Tx')!==!!(f&F_TX))continue;
+    if(typ==='err'&&!(f&F_ERR))continue; if(typ==='fd'&&!(f&F_FD))continue; if(typ==='can'&&(f&(F_FD|F_ERR)))continue;
+    if(inc.length||nameKeys){if(f&F_ERR)continue;let ok=inc.some(r=>id>=r[0]&&id<=r[1]);if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
+    if(exc.length&&!(f&F_ERR)&&exc.some(r=>id>=r[0]&&id<=r[1]))continue;
+    if(pat){const o=S.off[i],L=S.len[i];let hit=false;for(let s=0;s+pat.length<=L&&!hit;s++){let ok=true;for(let q=0;q<pat.length;q++)if(pat[q]>=0&&S.data[o+s+q]!==pat[q]){ok=false;break;}hit=ok;}if(!hit)continue;}
+    idx[m++]=i;}
+  view=idx.subarray(0,m);TV.setN(m);$('#fCount').textContent=`${m.toLocaleString()} / ${S.n.toLocaleString()} 件`;$('#nTrace').textContent=m.toLocaleString();
+  if(selRow>=0){const r=lb(view,selRow);if(view[r]===selRow)TV.select(r);}
+}
+function lb(a,v){let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m]<v)lo=m+1;else hi=m;}return lo;}
+function jumpTime(t){if(!S||!view.length)return;let lo=0,hi=view.length;while(lo<hi){const m=(lo+hi)>>1;if(S.t[view[m]]<t)lo=m+1;else hi=m;}TV.select(Math.min(lo,view.length-1));showTab('trace');}
+let fT;for(const id of ['#fId','#fData'])$(id).addEventListener('input',()=>{clearTimeout(fT);fT=setTimeout(applyFilter,250)});
+for(const id of ['#fCh','#fDir','#fTyp'])$(id).addEventListener('change',applyFilter);
+$('#fJump').addEventListener('keydown',e=>{if(e.key==='Enter'){const t=parseFloat(e.target.value);if(!isNaN(t))jumpTime(t);}});
+
+function showDetail(i,d=$('#detail')){
+  const b=S.bytes(i),f=S.fl[i];
+  if(f&F_ERR){d.innerHTML=`<div class="det"><h2>Error Frame</h2><p class="mono">t=${S.t[i].toFixed(6)} s / Ch${S.ch[i]}</p></div>`;return;}
+  const D=def(i);let h=`<div class="det"><h2 class="mono">${fmtId(S.id[i],f&F_EXT)} ${D?esc(D.name):''}</h2>${f&F_EXT?(()=>{const j=j1939(S.id[i]);return`<div class="hint mono">Prio ${j.p} · PGN ${hex(j.pgn,5)} (${j.pgn}) · ${j.da!=null?'DA '+hex(j.da,2)+' · ':''}SA ${hex(j.sa,2)}</div>`})():''}
+  <div class="hint mono">t=${S.t[i].toFixed(6)} s · Ch${S.ch[i]} · ${dirS(i)} · ${typS(i)} · DLC ${S.dlc[i]} (${S.len[i]} B)${S.prev[i]>=0?` · 周期 ${((S.t[i]-S.t[S.prev[i]])*1000).toFixed(3)} ms`:''}</div>`;
+  if(D){const sg=decodeMsg(D,b);h+=`<table><tr><th>信号</th><th>物理値</th><th>raw</th><th></th></tr>${sg.map((s,k)=>`<tr><td>${esc(s.sig.name)}</td><td>${esc(fmtNum(s.phys))} ${esc(s.sig.unit)}${s.text?` <span class="dim">(${esc(s.text)})</span>`:''}</td><td class="dim">${typeof s.raw==='number'?s.raw:String(s.raw)}</td><td><button class="sm" data-g="${k}">グラフ</button></td></tr>`).join('')}</table>`;}
+  else h+=`<p class="hint">DB定義なし。「DB管理」でDBC/ARXMLを読み込むと信号をデコードできます。グラフタブの「カスタム」でビット指定も可能です。</p>`;
+  h+=`<div class="bits"><div></div>${[7,6,5,4,3,2,1,0].map(x=>`<div class="dim">${x}</div>`).join('')}<div></div>`;
+  for(let k=0;k<b.length;k++){h+=`<div class="dim">B${k}</div>`;for(let x=7;x>=0;x--)h+=`<div class="${b[k]>>x&1?'on':''}">${b[k]>>x&1}</div>`;h+=`<div>${hex(b[k],2)}</div>`;}
+  h+='</div>';const a=Array.from(b,c=>c>=32&&c<127?String.fromCharCode(c):'.').join('');h+=`<p class="hint mono">ASCII: ${esc(a)}</p></div>`;
+  d.innerHTML=h;
+  d.querySelectorAll('[data-g]').forEach(bt=>bt.onclick=()=>{const s=decodeMsg(D,b)[+bt.dataset.g].sig;addSeries(S.key(i),s,`${D.name}.${s.name}`);showTab('graph');});
+}
+
+/* ---------- extended IDs ---------- */
+function j1939(id){const p=(id>>>26)&7,pf=(id>>>16)&255,ps=(id>>>8)&255,sa=id&255,hi=(id>>>16)&0x3FF;
+  return pf<240?{p,pgn:hi<<8,da:ps,sa}:{p,pgn:(hi<<8)|ps,da:null,sa};}
+let eview=new Uint32Array(0);
+const EV=new VT($('#ext'),[{h:'#',w:'64px',c:'r dim'},{h:'時刻[s]',w:'96px',c:'r'},{h:'Δt[ms]',w:'70px',c:'r dim'},{h:'Ch',w:'34px',c:'c'},{h:'ID',w:'92px'},{h:'Prio',w:'40px',c:'c'},{h:'PGN',w:'62px'},{h:'DA',w:'34px',c:'c'},{h:'SA',w:'34px',c:'c'},{h:'名前',w:'minmax(60px,120px)'},{h:'方向',w:'40px',c:'c'},{h:'種別',w:'62px'},{h:'DLC',w:'40px',c:'r'},{h:'データ',w:'minmax(180px,1fr)'}],
+  r=>{const i=eview[r],p=S.prev[i],j=j1939(S.id[i]);return[i+1,S.t[i].toFixed(6),p>=0?((S.t[i]-S.t[p])*1000).toFixed(2):'',S.ch[i],fmtId(S.id[i],1),j.p,hex(j.pgn,5),j.da!=null?hex(j.da,2):'<span class="dim">—</span>',hex(j.sa,2),esc(nm(S.key(i))),dirS(i),typS(i),S.len[i]!==S.dlc[i]?S.len[i]:S.dlc[i],hx(S.bytes(i))]},
+  {empty:'拡張IDのフレームはありません',cls:r=>S.fl[eview[r]]&F_TX?'tx':'',onSel:r=>showDetail(eview[r],$('#edetail'))});
+const hexSet=v=>{const a=v.split(/[,\s]+/).filter(Boolean).map(x=>parseInt(x,16)).filter(x=>!isNaN(x));return a.length?new Set(a):null;};
+function buildExt(){
+  if(!S)return;const {inc,exc,names}=tokens($('#eId').value),pg=hexSet($('#ePgn').value),sa=hexSet($('#eSa').value),da=hexSet($('#eDa').value),ch=$('#eCh').value,chN=ch===''?-1:+ch;
+  const nameKeys=nameTest(names);
+  const idx=new Uint32Array(S.n);let m=0,all=0;
+  for(let i=0;i<S.n;i++){const f=S.fl[i];if(!(f&F_EXT)||(f&F_ERR))continue;all++;const id=S.id[i];
+    if(chN>=0&&S.ch[i]!==chN)continue;
+    if(inc.length||nameKeys){let ok=inc.some(r=>id>=r[0]&&id<=r[1]);if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
+    if(exc.length&&exc.some(r=>id>=r[0]&&id<=r[1]))continue;
+    if(pg||sa||da){const j=j1939(id);if(pg&&!pg.has(j.pgn))continue;if(sa&&!sa.has(j.sa))continue;if(da&&(j.da==null||!da.has(j.da)))continue;}
+    idx[m++]=i;}
+  eview=idx.subarray(0,m);EV.setN(m);$('#eCount').textContent=`${m.toLocaleString()} / 拡張ID ${all.toLocaleString()} 件`;$('#nExt').textContent=all?all.toLocaleString():'0';
+}
+let eT;for(const id of ['#eId','#ePgn','#eSa','#eDa'])$(id).addEventListener('input',()=>{clearTimeout(eT);eT=setTimeout(buildExt,250)});
+$('#eCh').addEventListener('change',buildExt);
+
+/* ---------- stats ---------- */
+let sortK='key',sortD=1;
+function buildStats(){
+  const M=new Map();
+  for(let i=0;i<S.n;i++){if(S.fl[i]&F_ERR)continue;const k=S.key(i);let s=M.get(k);
+    if(!s){s={key:k,ch:S.ch[i],id:S.id[i],ext:!!(S.fl[i]&F_EXT),n:0,t0:S.t[i],t1:0,mn:Infinity,mx:0,dl:new Set(),last:i,tx:0,fd:0};M.set(k,s);}
+    if(s.n){const dt=S.t[i]-s.t1;if(dt<s.mn)s.mn=dt;if(dt>s.mx)s.mx=dt;}
+    s.n++;s.t1=S.t[i];s.last=i;s.dl.add(S.len[i]);if(S.fl[i]&F_TX)s.tx++;if(S.fl[i]&F_FD)s.fd++;}
+  STATS=[...M.values()].map(s=>({...s,avg:s.n>1?(s.t1-s.t0)/(s.n-1):NaN,name:nm(s.key)}));
+  $('#nStats').textContent=STATS.length;renderStats();
+}
+function renderStats(){
+  const col=[['ch','Ch'],['key','ID'],['name','名前'],['n','件数'],['dl','長さ'],['avg','平均周期ms'],['mn','最小ms'],['mx','最大ms'],['jit','ジッタ'],['dir','方向'],['data','最終データ']];
+  const A=STATS.map(s=>({...s,jit:s.n>2?(s.mx-s.mn)/s.avg:NaN}));
+  A.sort((a,b)=>{const x=a[sortK],y=b[sortK];return (typeof x==='string'?x.localeCompare(y):(x>y?1:x<y?-1:0))*sortD});
+  const ms=v=>isFinite(v)?(v*1000).toFixed(2):'';
+  $('#stats').innerHTML=`<table class="st"><thead><tr>${col.map(c=>`<th data-k="${c[0]}">${c[1]}${sortK===c[0]?(sortD>0?' ▲':' ▼'):''}</th>`).join('')}</tr></thead><tbody>${A.map(s=>`<tr data-k="${s.key}"><td>${s.ch}</td><td>${fmtId(s.id,s.ext)}</td><td>${esc(s.name)}</td><td class="r">${s.n.toLocaleString()}</td><td>${[...s.dl].join('/')}${s.fd?' FD':''}</td><td class="r">${ms(s.avg)}</td><td class="r">${ms(s.mn)}</td><td class="r">${s.n>1?ms(s.mx):''}</td><td>${isFinite(s.jit)?`<span class="jit" style="width:${Math.min(60,s.jit*60)}px"></span> ${(s.jit*100).toFixed(0)}%`:''}</td><td>${s.tx===s.n?'Tx':s.tx?'Rx/Tx':'Rx'}</td><td class="d">${hx(S.bytes(s.last))}</td></tr>`).join('')}</tbody></table>`;
+  $('#stats thead').onclick=e=>{const k=e.target.closest('th')?.dataset.k;if(!k||k==='data'||k==='dl'||k==='dir')return;if(sortK===k)sortD=-sortD;else{sortK=k;sortD=1;}renderStats();};
+  $('#stats tbody').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;const s=STATS.find(x=>x.key===+tr.dataset.k);$('#fId').value=fmtId(s.id,s.ext);$('#fCh').value=s.ch;applyFilter();showTab('trace');};
+}
+
+/* ---------- graph ---------- */
+const COL=['#2a8fd6','#ff7a1a','#1d9a5b','#c2417e','#7a5cd6','#c9a100','#e5482d','#3aa8a0'];
+const G={ser:[],v0:0,v1:1,cur:null,drag:null,lane:120};
+function fillGraphSel(){
+  const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('');fillSig();
+}
+function fillSig(){const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+'<option value="c">カスタム (ビット指定)…</option>';togC();}
+function togC(){$('#gCustom').hidden=$('#gSig').value!=='c';}
+$('#gMsg').onchange=fillSig;$('#gSig').onchange=togC;
+$('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
+  if(v!=='c'){const s=D.sigs[+v];addSeries(k,s,`${D.name}.${s.name}`);}
+  else{const st=+$('#cStart').value,ln=+$('#cLen').value;const lbl=$('#cName').value.trim()||`${fmtId(rawId(k%4294967296),rawExt(k%4294967296))} [${st}|${ln}]`;const um=/\[(.*)\]$/.exec(lbl);
+    addSeries(k,{name:lbl,start:st,len:ln,intel:$('#cOrd').value==='1',signed:$('#cSgn').value==='1',factor:+$('#cFac').value||1,offset:+$('#cOff').value||0,unit:um?um[1]:'',vt:0,vals:null},lbl);}};
+function addSeries(key,sig,label){
+  const t=[],v=[];for(let i=0;i<S.n;i++)if(!(S.fl[i]&(F_ERR|F_RTR))&&S.key(i)===key){t.push(S.t[i]);v.push(sigValue(sig,S.bytes(i)).phys);}
+  if(!t.length){toast('該当メッセージがありません');return;}
+  G.ser.push({key,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length]});
+  if(G.ser.length===1)fitAll();renderGList();drawG();
+}
+function renderGList(){$('#nGraph').textContent=G.ser.length||'';
+  $('#gList').innerHTML=G.ser.length?G.ser.map((s,j)=>`<div class="ser"><i style="background:${s.col}"></i><span title="${esc(s.label)}">${esc(s.label)}</span><button data-u="${j}">↑</button><button data-x="${j}">削除</button></div>`).join(''):'なし';
+  $('#gList').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x){G.ser.splice(+b.dataset.x,1);}else{const j=+b.dataset.u;if(j>0)[G.ser[j-1],G.ser[j]]=[G.ser[j],G.ser[j-1]];}renderGList();drawG();};}
+function fitAll(){if(!S||!S.n)return;G.v0=S.t[0];G.v1=S.t[S.n-1];if(G.v1<=G.v0)G.v1=G.v0+1;}
+const bs=(a,x)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m]<x)lo=m+1;else hi=m;}return lo;};
+function nice(r,n){const s=r/n,p=10**Math.floor(Math.log10(s)),f=s/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
+function drawG(){
+  const cv=$('#gc'),W=$('#gwrap').clientWidth,AX=26,n=G.ser.length,LH=Math.max(110,n?Math.floor(($('#gwrap').clientHeight-AX)/n):0),H=n?n*LH+AX:$('#gwrap').clientHeight-4;
+  const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
+  const pr=$('#probe'),cv2=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color},ink=cv2('--ink'),mu=cv2('--mu'),ln=cv2('--ln');
+  c.clearRect(0,0,W,H);c.font='12px Inter,sans-serif';
+  if(!n){c.fillStyle=mu;c.fillText(S?'左のパネルから信号を追加してください（トレース詳細の「グラフ」ボタンでも追加できます）':'ログを読み込むと信号をグラフ表示できます',16,30);return;}
+  const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH,AX,H};
+  const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110));c.strokeStyle=ln;c.fillStyle=mu;c.lineWidth=1;
+  for(let t=Math.ceil(G.v0/step)*step;t<=G.v1;t+=step){const x=Math.round(X(t))+.5;c.beginPath();c.moveTo(x,0);c.lineTo(x,H-AX);c.stroke();const s=+t.toFixed(6)+'';c.fillText(s,x-c.measureText(s).width/2,H-8);}
+  G.ser.forEach((s,j)=>{
+    const y0=j*LH,top=y0+22,bot=y0+LH-8;const a=Math.max(0,bs(s.t,G.v0)-1),b=Math.min(s.t.length,bs(s.t,G.v1)+1);
+    let mn=Infinity,mx=-Infinity;for(let i=a;i<b;i++){const v=s.v[i];if(v<mn)mn=v;if(v>mx)mx=v;}
+    if(!isFinite(mn)){mn=0;mx=1;}if(mx===mn){mn-=1;mx+=1;}const pad=(mx-mn)*.06;mn-=pad;mx+=pad;
+    const Y=v=>bot-(v-mn)/(mx-mn)*(bot-top);
+    c.strokeStyle=ln;c.beginPath();c.moveTo(0,y0+LH+.5);c.lineTo(W,y0+LH+.5);c.stroke();
+    c.fillStyle=mu;for(const v of [mx-pad,mn+pad]){c.fillText(fmtNum(+v.toPrecision(4)),4,Y(v)+4);}
+    c.save();c.beginPath();c.rect(L,y0,R-L,LH);c.clip();c.strokeStyle=s.col;c.lineWidth=1.5;c.beginPath();
+    const cnt=b-a;
+    if(cnt>(R-L)*2){let px=-1,lo=0,hi=0,fv=0,lv=0,st=true;const fl=()=>{const x=px+.5;if(st){c.moveTo(x,Y(fv));st=false;}else c.lineTo(x,Y(fv));c.lineTo(x,Y(lo));c.lineTo(x,Y(hi));c.lineTo(x,Y(lv));};
+      for(let i=a;i<b;i++){const x=Math.round(X(s.t[i])),v=s.v[i];if(x!==px){if(px>=0)fl();px=x;lo=hi=fv=lv=v;}else{if(v<lo)lo=v;if(v>hi)hi=v;lv=v;}}
+      if(px>=0)fl();c.stroke();}
+    else{for(let i=a;i<b;i++){const x=X(s.t[i]),y=Y(s.v[i]);if(i===a)c.moveTo(x,y);else{c.lineTo(x,Y(s.v[i-1]));c.lineTo(x,y);}}c.stroke();
+      if(cnt<(R-L)/6){c.fillStyle=s.col;for(let i=a;i<b;i++){c.beginPath();c.arc(X(s.t[i]),Y(s.v[i]),2.5,0,7);c.fill();}}}
+    c.restore();
+    c.fillStyle=s.col;c.font='600 12.5px Inter,sans-serif';c.fillText(s.label+(s.unit?` [${s.unit}]`:''),L+4,y0+15);c.font='12px Inter,sans-serif';
+    if(G.cur!=null){const k=bs(s.t,G.cur+1e-12)-1;if(k>=0){const v=s.v[k],tx=s.sig.vals&&s.sig.vals.get(Math.round((v-s.sig.offset)/s.sig.factor));const str=fmtNum(v)+(s.unit?' '+s.unit:'')+(tx?` (${tx})`:'');c.fillStyle=ink;c.font='600 12.5px JetBrains Mono,monospace';c.fillText(str,R-c.measureText(str).width-4,y0+15);c.font='12px Inter,sans-serif';}}
+  });
+  if(G.cur!=null&&G.cur>=G.v0&&G.cur<=G.v1){const x=Math.round(X(G.cur))+.5;c.strokeStyle='#ff7a1a';c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,H-AX);c.stroke();c.fillStyle='#ff7a1a';const s=G.cur.toFixed(6)+' s';c.fillText(s,Math.min(x+4,W-c.measureText(s).width-4),H-AX-4);}
+  if(G.drag&&Math.abs(G.drag.x1-G.drag.x0)>3){c.fillStyle='#4fb3e833';c.fillRect(Math.min(G.drag.x0,G.drag.x1),0,Math.abs(G.drag.x1-G.drag.x0),H-AX);}
+}
+const gc=$('#gc'),tOf=x=>G.v0+(x-G.geo.L)/(G.geo.R-G.geo.L)*(G.v1-G.v0);
+gc.addEventListener('pointerdown',e=>{if(!G.ser.length)return;gc.setPointerCapture(e.pointerId);G.drag={x0:e.offsetX,x1:e.offsetX};});
+gc.addEventListener('pointermove',e=>{if(!G.ser.length)return;if(G.drag){G.drag.x1=e.offsetX;drawG();}});
+gc.addEventListener('pointerup',e=>{if(!G.drag)return;const d=G.drag;G.drag=null;if(Math.abs(d.x1-d.x0)>5){const a=tOf(Math.min(d.x0,d.x1)),b=tOf(Math.max(d.x0,d.x1));G.v0=a;G.v1=b;}else{G.cur=tOf(e.offsetX);$('#fJump').value=G.cur.toFixed(6);}drawG();});
+gc.addEventListener('wheel',e=>{if(!G.ser.length)return;e.preventDefault();const t=tOf(e.offsetX),k=e.deltaY>0?1.25:0.8;G.v0=t-(t-G.v0)*k;G.v1=t+(G.v1-t)*k;drawG();},{passive:false});
+gc.addEventListener('dblclick',()=>{fitAll();drawG();});
+$('#gFit').onclick=()=>{fitAll();drawG();};$('#gToTrace').onclick=()=>{if(G.cur!=null)jumpTime(G.cur);else toast('グラフ上をクリックして時刻を選んでください');};
+new ResizeObserver(()=>{if($('#t-graph').classList.contains('on'))drawG();}).observe($('#gwrap'));
+
+/* ---------- diag ---------- */
+const DV=new VT($('#diag'),[{h:'時刻[s]',w:'96px',c:'r'},{h:'Ch',w:'34px',c:'c'},{h:'ID',w:'92px'},{h:'方向',w:'40px',c:'c'},{h:'種別',w:'52px'},{h:'サービス',w:'minmax(120px,230px)'},{h:'内容',w:'minmax(200px,1fr)'},{h:'長',w:'44px',c:'r'},{h:'応答ms',w:'70px',c:'r'}],
+  r=>{const d=dview[r];return[d.t.toFixed(6),d.ch,fmtId(d.id,d.ext),d.tx?'Tx':'Rx',`<span class="k-${d.kind}">${d.kind}</span>`,`<span class="k-${d.kind}">${d.sid!=null&&d.kind!=='FC'&&d.kind!=='Err'?hex(d.sid,2)+' ':''}${esc(d.svc)}</span>`,esc(d.detail),d.len,d.dt!=null?d.dt.toFixed(1):''];},
+  {empty:'診断メッセージはありません',cls:r=>dview[r].kind==='Neg'?'er':dview[r].tx?'tx':'',onSel:r=>{const d=dview[r];$('#ddet').innerHTML=`<b class="mono">${d.t.toFixed(6)} s  ${fmtId(d.id,d.ext)}  ${esc(d.svc)}</b> <button class="sm" id="dGo">トレースで表示</button><pre>${hx(d.pl)}</pre>${(()=>{const a=Array.from(d.pl,c=>c>=32&&c<127?String.fromCharCode(c):'.').join('');return`<pre class="dim">${esc(a)}</pre>`})()}`;$('#dGo').onclick=()=>{$('#fId').value='';$('#fCh').value='';$('#fDir').value='';$('#fTyp').value='';$('#fData').value='';applyFilter();const r2=lb(view,d.i);TV.select(r2);showTab('trace');};}});
+function runDiag(){if(!S)return;DIAG=diagDecode(S,parseIdList($('#dIds').value),{fc:$('#dFc').checked});diagDirty=false;filtDiag();}
+function filtDiag(){const k=$('#dKind').value,q=$('#dSvc').value.trim().toLowerCase();
+  dview=DIAG.filter(d=>(!k||d.kind===k)&&(!q||(d.sid!=null&&hex(d.sid,2).toLowerCase()===q)||d.svc.toLowerCase().includes(q)||d.detail.toLowerCase().includes(q)));
+  DV.setN(dview.length);const neg=DIAG.filter(d=>d.kind==='Neg').length,rq=DIAG.filter(d=>d.kind==='Req').length;
+  $('#dCount').textContent=`${dview.length} 件 (要求 ${rq} / 否定応答 ${neg})`;$('#nDiag').textContent=rq?rq:'';}
+$('#dRun').onclick=runDiag;$('#dFc').onchange=runDiag;$('#dIds').addEventListener('keydown',e=>{if(e.key==='Enter')runDiag();});
+$('#dKind').onchange=filtDiag;$('#dSvc').addEventListener('input',filtDiag);
+
+/* ---------- tabs / load ---------- */
+function showTab(t){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
+  if(t==='graph')drawG();if(t==='diag'&&diagDirty)runDiag();if(t==='trace')TV.setN(view.length,true);if(t==='ext')EV.setN(eview.length,true);if(t==='diag')DV.setN(dview.length,true);}
+document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.t);};
+function afterLoad(){
+  S.finish&&!S.prev&&S.finish();
+  const dur=S.n?S.t[S.n-1]-S.t[0]:0;let err=0,fd=0;for(let i=0;i<S.n;i++){if(S.fl[i]&F_ERR)err++;if(S.fl[i]&F_FD)fd++;}
+  $('#info').innerHTML=`<span>${esc(FILE)}</span><span>形式 <b>${S.meta.format}</b></span><span>件数 <b>${S.n.toLocaleString()}</b></span><span>期間 <b>${dur.toFixed(3)} s</b></span><span>Ch <b>${[...S.chans].sort((a,b)=>a-b).join(',')}</b></span>${fd?`<span>FD <b>${fd.toLocaleString()}</b></span>`:''}${err?`<span>Error <b>${err}</b></span>`:''}${S.meta.date?`<span>開始 <b>${esc(S.meta.date)}</b></span>`:''}<span>DB <b>${DBS.length}</b></span>`;
+  $('#fCh').innerHTML='<option value="">全て</option>'+[...S.chans].sort((a,b)=>a-b).map(c=>`<option>${c}</option>`).join('');
+  $('#eCh').innerHTML=$('#fCh').innerHTML;
+  selRow=-1;buildStats();applyFilter();buildExt();fillGraphSel();G.ser=[];fitAll();G.cur=null;renderGList();diagDirty=true;DIAG=[];dview=[];DV.setN(0);
+  $('#detail').innerHTML='<p class="hint">行を選択すると、DBCデコード結果とビット配置を表示します。↑↓キーで移動できます。</p>';
+  const on=document.querySelector('.tab.on').id.slice(2);showTab(on);
+  if(S.meta.skipped)toast(`未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay/Ethernet等）`);
+}
+async function loadLog(f){
+  try{prog(0.02);const t0=performance.now();dropSample();
+    const isB=/\.blf$/i.test(f.name)||String.fromCharCode(...new Uint8Array(await f.slice(0,4).arrayBuffer()))==='LOGG';
+    S=isB?await parseBLF(f,prog):await parseASC(f,prog);FILE=f.name;afterLoad();
+    toast(`${S.n.toLocaleString()} 件を ${((performance.now()-t0)/1000).toFixed(1)} 秒で読込`);}
+  catch(e){console.error(e);toast('読込エラー: '+e.message);}finally{prog(null);}
+}
+const chKey=n=>'canla-ch:'+n;
+function savedCh(n){try{const v=localStorage.getItem(chKey(n));return v==null?null:+v;}catch(e){return null;}}
+function addDb(name,map,ch){DBS.push({name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
+async function loadDbc(files){dropSample();let n=0,notes=[],multi=false;
+  for(const f of files){try{const txt=await readText(f);
+    if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`);if(r.st.container)notes.push(`Container PDU ${r.st.container} 件は未対応`);
+      if(r.buses.length>1)multi=true;
+      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}}
+    else{const nm=f.name,sc=savedCh(nm);addDb(nm,parseDBC(txt),sc!=null?sc:0);n++;}}
+    catch(e){console.error(e);toast(f.name+': '+e.message);}}
+  dbChanged();openDbPanel();
+  toast(`DB ${n} 件追加`+(multi?' / ARXMLのバスごとにChを割り当ててください':'')+(notes.length?' / '+notes.join(' / '):''));}
+function dbChanged(){EFF.clear();$('#nDb').textContent=DBS.length;if(!S)return;
+  buildStats();applyFilter();buildExt();fillGraphSel();
+  $('#info').querySelectorAll('span').forEach(sp=>{if(sp.textContent.startsWith('DB '))sp.innerHTML=`DB <b>${DBS.length}</b>`;});
+  if(selRow>=0)showDetail(selRow);renderDbPanel();}
+function chOpts(cur){const set=new Set(Array.from({length:16},(_,k)=>k+1));if(cur>0)set.add(cur);
+  return `<option value="0"${cur===0?' selected':''}>全Ch</option>`+[...set].sort((a,b)=>a-b).map(c=>`<option value="${c}"${c===cur?' selected':''}>Ch${c}</option>`).join('');}
+function renderDbPanel(){const p=$('#dbList');if(!p)return;
+  p.innerHTML=DBS.length?DBS.map((d,j)=>{let sg=0;for(const m of d.map.values())sg+=m.sigs.length;
+    return`<div class="dbr"><div><b>${esc(d.name)}</b><div class="hint">${d.map.size} msg · ${sg} 信号</div></div><select data-c="${j}" aria-label="割り当てCh">${chOpts(d.ch)}</select><button class="sm" data-u="${j}" title="優先度を上げる">↑</button><button class="sm" data-x="${j}">削除</button></div>`}).join(''):'<p class="hint">DBがありません。</p>';
+  const conf=conflicts();$('#dbConf').innerHTML=conf.length?`<b>注意:</b> 同じチャネルに同じIDを持つDBが複数あります（上にあるDBが優先）: ${conf.slice(0,6).map(esc).join(', ')}${conf.length>6?' ほか':''}`:'';}
+function conflicts(){const out=[];const chs=new Set(DBS.map(d=>d.ch));
+  for(const ch of chs){const seen=new Map();for(const d of DBS)if(d.ch===ch)for(const r of d.map.keys()){if(seen.has(r)&&seen.get(r)!==d.name)out.push(`${ch?'Ch'+ch:'全Ch'} ${fmtId(rawId(r),rawExt(r))}`);else seen.set(r,d.name);}}
+  return [...new Set(out)];}
+function openDbPanel(){$('#dbp').style.display='flex';renderDbPanel();}
+$('#dbp').addEventListener('click',e=>{if(e.target.id==='dbp'||e.target.id==='dbClose'){$('#dbp').style.display='none';return;}
+  if(e.target.id==='dbAdd'){$('#iDbc').click();return;}
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.x!=null){DBS.splice(+b.dataset.x,1);dbChanged();}
+  else if(b.dataset.u!=null){const j=+b.dataset.u;if(j>0){[DBS[j-1],DBS[j]]=[DBS[j],DBS[j-1]];dbChanged();}}});
+$('#dbp').addEventListener('change',e=>{const c=e.target.dataset.c;if(c==null)return;const d=DBS[+c];d.ch=+e.target.value;try{localStorage.setItem(chKey(d.name),d.ch);}catch(er){}dbChanged();});
+addEventListener('keydown',e=>{if(e.key==='Escape')$('#dbp').style.display='none';});
+$('#bOpen').onclick=()=>$('#iLog').click();$('#bDbc').onclick=openDbPanel;
+$('#iLog').onchange=e=>{if(e.target.files[0])loadLog(e.target.files[0]);e.target.value='';};
+$('#iDbc').onchange=e=>{if(e.target.files.length)loadDbc([...e.target.files]);e.target.value='';};
+let dc=0;addEventListener('dragenter',e=>{e.preventDefault();dc++;$('#drop').style.display='grid'});addEventListener('dragleave',()=>{if(--dc<=0){dc=0;$('#drop').style.display='none'}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dc=0;$('#drop').style.display='none';const fs=[...e.dataTransfer.files];const d=fs.filter(f=>/\.(dbc|arxml|xml)$/i.test(f.name)),l=fs.find(f=>/\.(asc|blf)$/i.test(f.name));
+  (async()=>{if(d.length)await loadDbc(d);if(l)await loadLog(l);})();});
+
+/* ---------- export ---------- */
+async function save(name,text){
+  if(DL){try{await DL.save({filename:name,data:text});}catch(e){toast('保存されませんでした');}return;}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);
+}
+const base=()=>FILE.replace(/\.[^.]+$/,'')||'can';
+$('#bExp').onclick=e=>{const m=$('#menu'),r=e.target.getBoundingClientRect();m.style.display='flex';m.style.top=r.bottom+6+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-270))+'px';e.stopPropagation();};
+addEventListener('click',()=>$('#menu').style.display='none');
+$('#menu').onclick=async e=>{const x=e.target.dataset.x;if(!x)return;$('#menu').style.display='none';if(!S){toast('ログがありません');return;}
+  if(x==='csv'){const L=['time_s,ch,id,ext,dir,type,dlc,len,data,name'];for(const i of view)L.push(`${S.t[i].toFixed(6)},${S.ch[i]},${S.fl[i]&F_ERR?'':hex(S.id[i],S.fl[i]&F_EXT?8:3)},${S.fl[i]&F_EXT?1:0},${dirS(i)},${typS(i)},${S.dlc[i]},${S.len[i]},${hx(S.bytes(i))},${nm(S.key(i))}`);await save(base()+'_trace.csv',L.join('\n'));}
+  if(x==='asc'){const L=[`date ${S.meta.date||new Date().toString()}`,'base hex  timestamps absolute','internal events logged','Begin Triggerblock','   0.000000 Start of measurement'];
+    for(const i of view){const t=S.t[i].toFixed(6).padStart(11),f=S.fl[i],id=fmtId(S.id[i],f&F_EXT);
+      if(f&F_ERR)L.push(`${t} ${S.ch[i]}  ErrorFrame`);else if(f&F_FD)L.push(`${t} CANFD ${String(S.ch[i]).padStart(3)} ${dirS(i)}        ${id.padEnd(32)} ${f&F_BRS?1:0} ${f&F_ESI?1:0} ${hex(S.dlc[i],1).toLowerCase()} ${String(S.len[i]).padStart(2)} ${hx(S.bytes(i))}        0    0        0        0        0        0        0        0`);
+      else if(f&F_RTR)L.push(`${t} ${S.ch[i]}  ${id.padEnd(15)} ${dirS(i)}   r ${S.dlc[i]}`);else L.push(`${t} ${S.ch[i]}  ${id.padEnd(15)} ${dirS(i)}   d ${S.dlc[i]} ${hx(S.bytes(i))}`);}
+    L.push('End TriggerBlock');await save(base()+'_export.asc',L.join('\n')+'\n');}
+  if(x==='stats'){const L=['ch,id,ext,name,count,avg_ms,min_ms,max_ms,last_data'];for(const s of STATS)L.push(`${s.ch},${hex(s.id,s.ext?8:3)},${s.ext?1:0},${s.name},${s.n},${isFinite(s.avg)?(s.avg*1000).toFixed(3):''},${isFinite(s.mn)?(s.mn*1000).toFixed(3):''},${(s.mx*1000).toFixed(3)},${hx(S.bytes(s.last))}`);await save(base()+'_stats.csv',L.join('\n'));}
+  if(x==='diag'){if(diagDirty)runDiag();const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const L=['time_s,ch,id,dir,kind,sid,service,detail,len,resp_ms,payload'];for(const d of dview)L.push([d.t.toFixed(6),d.ch,hex(d.id,d.ext?8:3),d.tx?'Tx':'Rx',d.kind,d.sid!=null?hex(d.sid,2):'',q(d.svc),q(d.detail),d.len,d.dt!=null?d.dt.toFixed(2):'',hx(d.pl)].join(','));await save(base()+'_diag.csv',L.join('\n'));}
+};
+
+/* ---------- initial empty state ---------- */
+$('#detail').innerHTML='<p class="hint">「ログを開く」で .asc / .blf を選ぶか、画面にドラッグ＆ドロップしてください。DBC/ARXMLは「DB管理」から追加し、チャネルを割り当てられます。</p>';
+TV.setN(0);EV.setN(0);DV.setN(0);renderGList();
+}
+</script>
+</body></html>
