@@ -477,15 +477,15 @@ function diagDecode(S,ranges,opts={}){
   // 応答時間: Ch・SID・要求ID/応答IDの組で要求と応答を対応付ける
   const pend=new Map(); // `${ch}:${sid}` -> [{t0,id,ext,func,done}]
   const isFunc=(id,ext)=>ext?((id>>>16)&0xFF)===0xDB:id===0x7DF;
-  const pairOk=(q,id,ext)=>{
-    if(q.ext!==ext)return false;
+  // 2=既知の組で一致 / 1=独自IDなので仮に対応付け可 / 0=対応しない
+  const pairKind=(q,id,ext)=>{
+    if(q.ext!==ext)return 0;
     if(ext){const qp=(q.id>>>16)&0xFF,rp=(id>>>16)&0xFF;
-      if((qp===0xDA||qp===0xDB)&&rp===0xDA){const qta=(q.id>>>8)&0xFF,qsa=q.id&0xFF,rta=(id>>>8)&0xFF,rsa=id&0xFF;return rta===qsa&&(q.func||rsa===qta);}
-      return id!==q.id;}
-    if(q.id===0x7DF)return id>=0x7E8&&id<=0x7EF;
-    if(q.id>=0x7E0&&q.id<=0x7E7)return id===q.id+8;
-    if(id>=0x7E8&&id<=0x7EF)return false;
-    return id!==q.id;};
+      if((qp===0xDA||qp===0xDB)&&rp===0xDA){const qta=(q.id>>>8)&0xFF,qsa=q.id&0xFF,rta=(id>>>8)&0xFF,rsa=id&0xFF;return rta===qsa&&(q.func||rsa===qta)?2:0;}
+      return id!==q.id?1:0;}
+    if(q.id===0x7DF)return id>=0x7E8&&id<=0x7EF?2:0;
+    if(q.id>=0x7E0&&q.id<=0x7E7)return id===q.id+8?2:0;
+    return id!==q.id?1:0;};
   for(let i=0;i<S.n;i++){
     const fl=S.fl[i]; if(fl&(F_ERR|F_RTR))continue; const id=S.id[i]; if(!inR(id))continue;
     const d=S.bytes(i); if(!d.length)continue;
@@ -496,10 +496,10 @@ function diagDecode(S,ranges,opts={}){
         for(let j=L.length-1;j>=0;j--)if(L[j].id===id&&L[j].ext===r.ext)L.splice(j,1); // 同じIDからの再要求で置き換え
         L.push({t0,id,ext:r.ext,func:isFunc(id,r.ext),done:new Set()});if(L.length>32)L.shift();}
       else if(u.kind==='Pos'||u.kind==='Neg'){const L=pend.get(S.ch[i]+':'+u.sid),rk=(r.ext?'x':'')+id;
-        if(L)for(let j=L.length-1;j>=0;j--){const q=L[j];if(q.done.has(rk)||!pairOk(q,id,r.ext))continue;
-          r.dt=(t-q.t0)*1000;
-          if(u.kind==='Pos'||u.nrc!==0x78){if(q.func)q.done.add(rk);else L.splice(j,1);} // 機能要求は応答ECUごとに1回
-          break;}}
+        let hit=-1,best=0; // 既知の組を優先し、なければ独自IDの直近要求を使う
+        if(L)for(let j=L.length-1;j>=0&&best<2;j--){const q=L[j];if(q.done.has(rk))continue;const k2=pairKind(q,id,r.ext);if(k2>best){best=k2;hit=j;}}
+        if(hit>=0){const q=L[hit];r.dt=(t-q.t0)*1000;
+          if(u.kind==='Pos'||u.nrc!==0x78){if(q.func)q.done.add(rk);else L.splice(hit,1);}}} // 機能要求は応答ECUごとに1回
       out.push(r);
     };
     if(pci===0){let n=d[0]&15,o=1;if(n===0&&d.length>8){n=d[1];o=2;} if(n===0)continue; emit(d.subarray(o,o+n),t);}
