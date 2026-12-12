@@ -136,6 +136,15 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .gmain{display:flex;flex-direction:column;min-height:0}
 #gwrap{flex:1;overflow:auto;position:relative}
 #gc{display:block;width:100%;cursor:crosshair;touch-action:none}
+.grange{display:flex;flex-direction:column;background:var(--pn);border-bottom:1px solid var(--ln)}
+.grange[hidden]{display:none}
+.grow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:6px 10px;font-size:12.5px}
+.grow .sp{flex:1}
+.grow input{width:118px;min-height:30px;padding:3px 6px;text-align:right}
+.grow button{min-height:30px;padding:2px 9px}
+.gpre{display:flex}.gpre button{border-radius:0;margin-left:-1px}.gpre button:first-child{border-radius:6px 0 0 6px;margin-left:0}.gpre button:last-child{border-radius:0 6px 6px 0}
+#gov{display:block;height:30px;cursor:pointer;touch-action:none}
+#gax{display:block;height:26px}
 .gsplit{flex:1;min-height:0;display:grid;grid-template-columns:300px minmax(0,1fr)}
 @media(max-width:900px){.gsplit{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.gside{max-height:42vh}}
 </style>
@@ -159,10 +168,25 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
       <button id="gAdd" class="pri">グラフに追加</button>
       <h3>表示中</h3>
       <div id="gList" class="hint">なし</div>
-      <p class="hint">ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。クリックした時刻はトレースの「時刻へ」に反映されます。</p>
+      <p class="hint">ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。</p>
       <div class="g2"><button id="gFit">全体表示</button><button id="gToTrace">この時刻をトレースで</button></div>
     </div>
-    <div class="gmain"><div id="gwrap"><canvas id="gc"></canvas></div></div>
+    <div class="gmain">
+      <div class="grange" id="grange" hidden>
+        <div class="grow">
+          <button id="gPrev" title="半画面戻る" aria-label="半画面戻る">◀</button>
+          <input id="gT0" class="mono" aria-label="表示開始時刻 [s]"><span>〜</span><input id="gT1" class="mono" aria-label="表示終了時刻 [s]"><span class="dim">s</span>
+          <button id="gNext" title="半画面進む" aria-label="半画面進む">▶</button>
+          <button id="gZin" title="拡大" aria-label="拡大">＋</button><button id="gZout" title="縮小" aria-label="縮小">－</button>
+          <span id="gWid" class="hint mono"></span>
+          <span class="sp"></span>
+          <span class="gpre" role="group" aria-label="表示幅"><button data-w="0.1">0.1s</button><button data-w="1">1s</button><button data-w="10">10s</button><button data-w="60">60s</button><button data-w="all">全体</button></span>
+        </div>
+        <canvas id="gov" title="全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ"></canvas>
+        <canvas id="gax"></canvas>
+      </div>
+      <div id="gwrap"><canvas id="gc"></canvas></div>
+    </div>
   </div>
 </section>
 
@@ -744,15 +768,21 @@ function renderGList(){$('#nGraph').textContent=G.ser.length||'';
 function fitAll(){if(!S||!S.n)return;G.v0=S.t[0];G.v1=S.t[S.n-1];if(G.v1<=G.v0)G.v1=G.v0+1;}
 const bs=(a,x)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m]<x)lo=m+1;else hi=m;}return lo;};
 function nice(r,n){const s=r/n,p=10**Math.floor(Math.log10(s)),f=s/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
+const tDec=w=>Math.max(0,Math.min(9,Math.ceil(-Math.log10(w))+3)); // 幅に応じた時刻の小数桁
+const fmtDur=w=>w>=1?w.toFixed(3)+' s':w>=1e-3?(w*1e3).toPrecision(4)+' ms':(w*1e6).toPrecision(4)+' µs';
+function gcols(){const pr=$('#probe'),g=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color};return{ink:g('--ink'),mu:g('--mu'),ln:g('--ln'),pn:g('--pn')};}
+function canv(cv,W,H){const dpr=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);return c;}
+function clampView(){if(!S||!S.n)return;const f0=S.t[0],f1=S.t[S.n-1],w=G.v1-G.v0;if(w>=f1-f0){G.v0=f0;G.v1=f0+w;return;} /* 全体より広いときはログ先頭から */if(G.v0<f0){G.v0=f0;G.v1=f0+w;}if(G.v1>f1){G.v1=f1;G.v0=f1-w;}}
+function setView(a,b,clamp){if(!(b>a))return;G.v0=a;G.v1=b;if(clamp)clampView();drawG();}
 function drawG(){
-  const cv=$('#gc'),W=$('#gwrap').clientWidth,AX=26,n=G.ser.length,LH=Math.max(110,n?Math.floor(($('#gwrap').clientHeight-AX)/n):0),H=n?n*LH+AX:$('#gwrap').clientHeight-4;
-  const dpr=devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;cv.style.height=H+'px';const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);
-  const pr=$('#probe'),cv2=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color},ink=cv2('--ink'),mu=cv2('--mu'),ln=cv2('--ln');
-  c.clearRect(0,0,W,H);c.font='12px Inter,sans-serif';
+  const wrap=$('#gwrap'),cv=$('#gc'),W=wrap.clientWidth,n=G.ser.length,LH=Math.max(110,n?Math.floor(wrap.clientHeight/n):0),H=n?n*LH:Math.max(40,wrap.clientHeight-4);
+  const c=canv(cv,W,H),col=gcols(),{ink,mu,ln}=col;c.font='12px Inter,sans-serif';
+  const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH,H,W};
+  $('#grange').hidden=!S||!S.n;
+  if(S&&S.n){updRange();drawOv(col);drawAx(col);}
   if(!n){c.fillStyle=mu;c.fillText(S?'左のパネルから信号を追加してください（トレース詳細の「グラフ」ボタンでも追加できます）':'ログを読み込むと信号をグラフ表示できます',16,30);return;}
-  const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH,AX,H};
-  const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110));c.strokeStyle=ln;c.fillStyle=mu;c.lineWidth=1;
-  for(let t=Math.ceil(G.v0/step)*step;t<=G.v1;t+=step){const x=Math.round(X(t))+.5;c.beginPath();c.moveTo(x,0);c.lineTo(x,H-AX);c.stroke();const s=+t.toFixed(6)+'';c.fillText(s,x-c.measureText(s).width/2,H-8);}
+  const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110));c.strokeStyle=ln;c.lineWidth=1;
+  for(let k=Math.ceil(G.v0/step);k*step<=G.v1;k++){const x=Math.round(X(k*step))+.5;c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
   G.ser.forEach((s,j)=>{
     const y0=j*LH,top=y0+22,bot=y0+LH-8;const a=Math.max(0,bs(s.t,G.v0)-1),b=Math.min(s.t.length,bs(s.t,G.v1)+1);
     let mn=Infinity,mx=-Infinity;for(let i=a;i<b;i++){const v=s.v[i];if(v<mn)mn=v;if(v>mx)mx=v;}
@@ -771,8 +801,43 @@ function drawG(){
     c.fillStyle=s.col;c.font='600 12.5px Inter,sans-serif';c.fillText(s.label+(s.unit?` [${s.unit}]`:''),L+4,y0+15);c.font='12px Inter,sans-serif';
     if(G.cur!=null){const k=bs(s.t,G.cur+1e-12)-1;if(k>=0){const v=s.v[k],tx=s.sig.vals&&s.sig.vals.get(Math.round((v-s.sig.offset)/s.sig.factor));const str=fmtNum(v)+(s.unit?' '+s.unit:'')+(tx?` (${tx})`:'');c.fillStyle=ink;c.font='600 12.5px JetBrains Mono,monospace';c.fillText(str,R-c.measureText(str).width-4,y0+15);c.font='12px Inter,sans-serif';}}
   });
-  if(G.cur!=null&&G.cur>=G.v0&&G.cur<=G.v1){const x=Math.round(X(G.cur))+.5;c.strokeStyle='#ff7a1a';c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,H-AX);c.stroke();c.fillStyle='#ff7a1a';const s=G.cur.toFixed(6)+' s';c.fillText(s,Math.min(x+4,W-c.measureText(s).width-4),H-AX-4);}
-  if(G.drag&&Math.abs(G.drag.x1-G.drag.x0)>3){c.fillStyle='#4fb3e833';c.fillRect(Math.min(G.drag.x0,G.drag.x1),0,Math.abs(G.drag.x1-G.drag.x0),H-AX);}
+  if(G.cur!=null&&G.cur>=G.v0&&G.cur<=G.v1){const x=Math.round(X(G.cur))+.5;c.strokeStyle='#ff7a1a';c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
+  if(G.drag&&Math.abs(G.drag.x1-G.drag.x0)>3){c.fillStyle='#4fb3e833';c.fillRect(Math.min(G.drag.x0,G.drag.x1),0,Math.abs(G.drag.x1-G.drag.x0),H);}
+}
+/* 範囲バー */
+const rangeEditing=()=>{const a=document.activeElement;return a===$('#gT0')||a===$('#gT1');};
+function updRange(){const f0=S.t[0],f1=S.t[S.n-1],w=G.v1-G.v0,d=tDec(w);
+  if(!rangeEditing()){$('#gT0').value=G.v0.toFixed(d);$('#gT1').value=G.v1.toFixed(d);} /* 入力中は書き換えない */
+  $('#gWid').textContent=`幅 ${fmtDur(w)}（全体の ${(f1>f0?w/(f1-f0)*100:100).toFixed(1)}%）`;}
+/* 時間軸（スクロールしても上に固定） */
+function drawAx(col){
+  const {W,L,R}=G.geo,H=26,c=canv($('#gax'),W,H),X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);
+  const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110)),dec=Math.max(0,-Math.floor(Math.log10(step)+1e-9));
+  c.font='12px Inter,sans-serif';c.strokeStyle=col.ln;c.fillStyle=col.mu;c.lineWidth=1;
+  c.beginPath();c.moveTo(L,H-.5);c.lineTo(R,H-.5);c.stroke();c.fillText('時刻 s',4,16);
+  for(let k=Math.ceil(G.v0/step);k*step<=G.v1;k++){const x=Math.round(X(k*step))+.5;c.beginPath();c.moveTo(x,H-6);c.lineTo(x,H);c.stroke();const s=(k*step).toFixed(dec);c.fillText(s,Math.max(L,Math.min(R-c.measureText(s).width,x-c.measureText(s).width/2)),16);}
+  const tag=(s,cx,bg,fg)=>{c.font='600 12px Inter,sans-serif';const w=c.measureText(s).width+12,x=Math.max(2,Math.min(W-w-2,cx-w/2));c.fillStyle=bg;c.fillRect(x,2,w,19);c.fillStyle=fg;c.fillText(s,x+6,16);};
+  if(G.cur!=null&&G.cur>=G.v0&&G.cur<=G.v1){const x=Math.round(X(G.cur))+.5;c.strokeStyle='#ff7a1a';c.beginPath();c.moveTo(x,20);c.lineTo(x,H);c.stroke();tag(G.cur.toFixed(6)+' s',x,'#ff7a1a','#fff');}
+  if(G.drag&&Math.abs(G.drag.x1-G.drag.x0)>3){const x0=Math.min(G.drag.x0,G.drag.x1),x1=Math.max(G.drag.x0,G.drag.x1),a=tOf(x0),b=tOf(x1),d=tDec(b-a);
+    c.fillStyle='#4fb3e855';c.fillRect(x0,0,x1-x0,H);tag(`${a.toFixed(d)} 〜 ${b.toFixed(d)} s（${fmtDur(b-a)}）`,(x0+x1)/2,col.ink,col.pn);}
+}
+/* 全体バー */
+function drawOv(col){
+  const {W,L,R}=G.geo,H=30,c=canv($('#gov'),W,H),f0=S.t[0],f1=Math.max(S.t[S.n-1],f0+1e-9),XF=t=>L+(t-f0)/(f1-f0)*(R-L);
+  G.ovgeo={L,R,f0,f1};
+  c.fillStyle=col.ln;c.fillRect(L,3,R-L,H-6);c.fillStyle=col.mu;c.font='11.5px Inter,sans-serif';c.fillText('全体',8,19);
+  const s=G.ser[0],N=Math.max(1,Math.round(R-L));
+  if(s&&s.t.length){
+    if(!G.ovc||G.ovc.s!==s||G.ovc.N!==N||G.ovc.f0!==f0||G.ovc.f1!==f1){const lo=new Float64Array(N).fill(Infinity),hi=new Float64Array(N).fill(-Infinity);let mn=Infinity,mx=-Infinity;
+      for(let i=0;i<s.t.length;i++){const p=Math.min(N-1,Math.max(0,Math.floor((s.t[i]-f0)/(f1-f0)*N))),v=s.v[i];if(v<lo[p])lo[p]=v;if(v>hi[p])hi[p]=v;if(v<mn)mn=v;if(v>mx)mx=v;}
+      G.ovc={s,N,f0,f1,lo,hi,mn,mx};}
+    const o=G.ovc,sp=o.mx-o.mn||1,Y=v=>H-6-(v-o.mn)/sp*(H-12);
+    c.save();c.globalAlpha=.45;c.strokeStyle=s.col;c.lineWidth=1;c.beginPath();let st=true;
+    for(let p=0;p<N;p++){if(!isFinite(o.lo[p]))continue;const x=L+p+.5;if(st){c.moveTo(x,Y(o.lo[p]));st=false;}else c.lineTo(x,Y(o.lo[p]));c.lineTo(x,Y(o.hi[p]));}
+    c.stroke();c.restore();}
+  const x0=Math.max(L,Math.min(R,XF(G.v0))),x1=Math.max(L,Math.min(R,XF(G.v1)));
+  c.fillStyle='rgba(11,23,38,.32)';c.fillRect(L,0,x0-L,H);c.fillRect(x1,0,R-x1,H);
+  const fw=Math.max(4,x1-x0),fx=Math.min(x0,R-fw);c.strokeStyle='#ff7a1a';c.lineWidth=2;c.strokeRect(fx+1,1,fw-2,H-2);
 }
 const gc=$('#gc'),tOf=x=>G.v0+(x-G.geo.L)/(G.geo.R-G.geo.L)*(G.v1-G.v0);
 gc.addEventListener('pointerdown',e=>{if(!G.ser.length)return;gc.setPointerCapture(e.pointerId);G.drag={x0:e.offsetX,x1:e.offsetX};});
@@ -780,7 +845,20 @@ gc.addEventListener('pointermove',e=>{if(!G.ser.length)return;if(G.drag){G.drag.
 gc.addEventListener('pointerup',e=>{if(!G.drag)return;const d=G.drag;G.drag=null;if(Math.abs(d.x1-d.x0)>5){const a=tOf(Math.min(d.x0,d.x1)),b=tOf(Math.max(d.x0,d.x1));G.v0=a;G.v1=b;}else{G.cur=tOf(e.offsetX);$('#fJump').value=G.cur.toFixed(6);}drawG();});
 gc.addEventListener('wheel',e=>{if(!G.ser.length)return;e.preventDefault();const t=tOf(e.offsetX),k=e.deltaY>0?1.25:0.8;G.v0=t-(t-G.v0)*k;G.v1=t+(G.v1-t)*k;drawG();},{passive:false});
 gc.addEventListener('dblclick',()=>{fitAll();drawG();});
-$('#gFit').onclick=()=>{fitAll();drawG();};$('#gToTrace').onclick=()=>{if(G.cur!=null)jumpTime(G.cur);else toast('グラフ上をクリックして時刻を選んでください');};
+$('#gFit').onclick=()=>{fitAll();drawG();};
+const gov=$('#gov'),tOv=x=>{const o=G.ovgeo;return o.f0+(x-o.L)/(o.R-o.L)*(o.f1-o.f0);},inFrame=x=>{const o=G.ovgeo,XF=t=>o.L+(t-o.f0)/(o.f1-o.f0)*(o.R-o.L);return x>=XF(G.v0)-4&&x<=XF(G.v1)+4;};
+gov.addEventListener('pointerdown',e=>{if(!S||!G.ovgeo)return;const w=G.v1-G.v0;let grab;
+  if(inFrame(e.offsetX))grab=Math.min(w,Math.max(0,tOv(e.offsetX)-G.v0));else{grab=w/2;const t=tOv(e.offsetX);setView(t-w/2,t+w/2,true);}
+  G.ovDrag={grab};gov.setPointerCapture(e.pointerId);gov.style.cursor='grabbing';});
+gov.addEventListener('pointermove',e=>{if(!G.ovgeo)return;if(!G.ovDrag){gov.style.cursor=inFrame(e.offsetX)?'grab':'pointer';return;}const w=G.v1-G.v0,a=tOv(e.offsetX)-G.ovDrag.grab;setView(a,a+w,true);});
+for(const ev of ['pointerup','pointercancel'])gov.addEventListener(ev,()=>{G.ovDrag=null;gov.style.cursor='grab';});
+for(const id of ['#gT0','#gT1']){$(id).addEventListener('keydown',e=>{if(e.key!=='Enter')return;const a=parseFloat($('#gT0').value),b=parseFloat($('#gT1').value);
+    if(isNaN(a)||isNaN(b)){toast('開始と終了の時刻を数値で入力してください');return;}if(b<=a){toast('終了は開始より後の時刻にしてください');return;}e.target.blur();setView(a,b,false);});
+  $(id).addEventListener('blur',()=>setTimeout(()=>{if(S&&S.n&&!rangeEditing())updRange();},0));} // 開始・終了の両方から離れたら表示に戻す
+const pan=k=>{if(!S)return;const w=G.v1-G.v0;setView(G.v0+k*w,G.v1+k*w,true);},zoomC=k=>{if(!S)return;const m=(G.v0+G.v1)/2,w=(G.v1-G.v0)*k;setView(m-w/2,m+w/2,true);};
+$('#gPrev').onclick=()=>pan(-.5);$('#gNext').onclick=()=>pan(.5);$('#gZin').onclick=()=>zoomC(.5);$('#gZout').onclick=()=>zoomC(2);
+$('.gpre').onclick=e=>{const b=e.target.closest('button');if(!b||!S||!S.n)return;if(b.dataset.w==='all'){fitAll();drawG();return;}
+  const w=+b.dataset.w,m=G.cur!=null?G.cur:(G.v0+G.v1)/2;setView(m-w/2,m+w/2,true);};$('#gToTrace').onclick=()=>{if(G.cur!=null)jumpTime(G.cur);else toast('グラフ上をクリックして時刻を選んでください');};
 new ResizeObserver(()=>{if($('#t-graph').classList.contains('on'))drawG();}).observe($('#gwrap'));
 
 /* ---------- diag ---------- */
