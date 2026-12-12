@@ -81,7 +81,7 @@ main{flex:1;min-height:0;position:relative}
 <main>
 <section class="tab on" id="t-trace">
   <div class="bar">
-    <label>ID <input id="fId" class="mono" placeholder="7E0,7E8 100-1FF !3E0 名前" size="24"></label>
+    <label>ID <input id="fId" class="mono" placeholder="7E0,7E8 100-1FF !3E0 名前" size="24" title="16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC"></label>
     <label>Ch <select id="fCh"><option value="">全て</option></select></label>
     <label>方向 <select id="fDir"><option value="">全て</option><option>Rx</option><option>Tx</option></select></label>
     <label>種別 <select id="fTyp"><option value="">全て</option><option value="can">CAN</option><option value="fd">CAN FD</option><option value="err">Error</option></select></label>
@@ -97,7 +97,7 @@ main{flex:1;min-height:0;position:relative}
 
 <section class="tab" id="t-ext">
   <div class="bar">
-    <label>ID <input id="eId" class="mono" placeholder="18DA0000-18DBFFFF !18FEF100" size="26"></label>
+    <label>ID <input id="eId" class="mono" placeholder="18DA0000-18DBFFFF !18FEF100" size="26" title="29bitのID・範囲、!で除外。名前は部分一致、16進と紛らわしい名前は name:ACC"></label>
     <label>PGN <input id="ePgn" class="mono" placeholder="FEF1, DA00" size="12"></label>
     <label>SA <input id="eSa" class="mono" placeholder="F1" size="4"></label>
     <label>DA <input id="eDa" class="mono" placeholder="10" size="4"></label>
@@ -196,7 +196,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 </style>
 <section class="tab" id="t-diag">
   <div class="bar">
-    <label>診断ID <input id="dIds" class="mono" value="7DF,7E0-7EF,18DA0000-18DBFFFF" size="30"></label>
+    <label>診断ID <input id="dIds" class="mono" value="7DF,7E0-7EF,18DA0000-18DBFFFF" size="30" title="7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit"></label>
     <label><input type="checkbox" id="dFc" style="min-height:auto"> FlowControl表示</label>
     <label>種別 <select id="dKind"><option value="">全て</option><option value="Req">要求</option><option value="Pos">肯定応答</option><option value="Neg">否定応答</option><option value="Err">ISO-TPエラー</option></select></label>
     <label>サービス <input id="dSvc" placeholder="22, Read…" size="10"></label>
@@ -493,11 +493,14 @@ function uds(p){ // -> {kind,sid,svc,detail}
   }
   return{kind:pos?'Pos':'Req',sid,svc:name,detail:det};
 }
-function parseIdList(txt){ // "7DF,7E0-7EF,18DA0000-18DBFFFF" -> [[lo,hi]]
-  const R=[];for(const p of txt.split(/[,\s]+/)){if(!p)continue;const m=/^([0-9a-f]+)(?:-([0-9a-f]+))?$/i.exec(p.replace(/x$/i,''));if(m)R.push([parseInt(m[1],16),parseInt(m[2]||m[1],16)]);}return R;
+// IDの範囲: [lo,hi,mode]。mode 'x' = 29bitのみ（末尾にx）、'a' = 7FF以下は11bit・7FFを超える部分は29bit
+function idRange(t){const m=/^([0-9a-f]+)(x?)(?:-([0-9a-f]+)(x?))?$/i.exec(t);if(!m)return null;const a=parseInt(m[1],16),b=parseInt(m[3]||m[1],16);return[Math.min(a,b),Math.max(a,b),(m[2]||m[4])?'x':'a'];}
+function inRange(r,id,ext){if(r[2]==='x')return ext&&id>=r[0]&&id<=r[1];return ext?id>=Math.max(r[0],0x800)&&id<=r[1]:id>=r[0]&&id<=Math.min(r[1],0x7FF);}
+function parseIdList(txt){ // "7DF,7E0-7EF,18DA0000-18DBFFFF" -> [[lo,hi,mode]]
+  const R=[];for(const p of txt.split(/[,\s]+/)){if(!p)continue;const r=idRange(p);if(r)R.push(r);}return R;
 }
 function diagDecode(S,ranges,opts={}){
-  const out=[],st=new Map(),inR=id=>ranges.some(r=>id>=r[0]&&id<=r[1]);
+  const out=[],st=new Map(),inR=(id,ext)=>ranges.some(r=>inRange(r,id,ext));
   // 応答時間: Ch・SID・要求ID/応答IDの組で要求と応答を対応付ける
   const pend=new Map(); // `${ch}:${sid}` -> [{t0,id,ext,func,done}]
   const isFunc=(id,ext)=>ext?((id>>>16)&0xFF)===0xDB:id===0x7DF;
@@ -511,7 +514,7 @@ function diagDecode(S,ranges,opts={}){
     if(q.id>=0x7E0&&q.id<=0x7E7)return id===q.id+8?2:0;
     return id!==q.id?1:0;};
   for(let i=0;i<S.n;i++){
-    const fl=S.fl[i]; if(fl&(F_ERR|F_RTR))continue; const id=S.id[i]; if(!inR(id))continue;
+    const fl=S.fl[i]; if(fl&(F_ERR|F_RTR))continue; const id=S.id[i]; if(!inR(id,!!(fl&F_EXT)))continue;
     const d=S.bytes(i); if(!d.length)continue;
     const k=S.key(i),pci=d[0]>>4,t=S.t[i];
     const emit=(pl,t0,note)=>{
@@ -603,7 +606,7 @@ function parseARXML(text){
 async function readText(f){const b=new Uint8Array(await f.arrayBuffer());
   try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(e){return new TextDecoder('shift_jis').decode(b);}}
 
-if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx};
+if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx};
 
 </script>
 <script>
@@ -659,18 +662,27 @@ const TV=new VT($('#trace'),[{h:'#',w:'64px',c:'r dim'},{h:'時刻[s]',w:'96px',
   r=>{const i=view[r],p=S.prev[i];return[i+1,S.t[i].toFixed(6),p>=0?((S.t[i]-S.t[p])*1000).toFixed(2):'',S.ch[i],S.fl[i]&F_ERR?'—':fmtId(S.id[i],S.fl[i]&F_EXT),esc(S.fl[i]&F_ERR?'ErrorFrame':nm(S.key(i))),dirS(i),typS(i),S.fl[i]&F_ERR?'':S.len[i]!==S.dlc[i]?S.len[i]:S.dlc[i],hx(S.bytes(i))]},
   {empty:'ログ未読込 — 「ログを開く」または .asc / .blf をドラッグ＆ドロップ',cls:r=>{const f=S.fl[view[r]];return f&F_ERR?'er':f&F_TX?'tx':''},onSel:r=>{selRow=view[r];showDetail(selRow)}});
 
-function tokens(txt){const inc=[],exc=[],names=[];for(let t of txt.split(/[,\s]+/)){if(!t)continue;let neg=t[0]==='!';if(neg)t=t.slice(1);const m=/^([0-9a-f]+)x?(?:-([0-9a-f]+)x?)?$/i.exec(t);
-  if(m){(neg?exc:inc).push([parseInt(m[1],16),parseInt(m[2]||m[1],16)]);}else if(!neg)names.push(t.toLowerCase());}return{inc,exc,names};}
+// IDフィルタ: 16進ID・範囲、!で除外、name:XXX（または"XXX"）は名前、id:XXX はIDに限定。
+// 16進として読める英字だけの語（例 ACC）は、IDと名前の両方として扱う。extOnly は拡張IDタブ用（すべて29bitとして扱う）
+function tokens(txt,extOnly){const inc=[],exc=[],names=[],exNames=[];
+  for(let t of txt.split(/[,\s]+/)){if(!t)continue;const neg=t[0]==='!';if(neg)t=t.slice(1);if(!t)continue;
+    let nm=null;const q=/^(?:name|n):(.+)$/i.exec(t)||/^"(.+)"$/.exec(t),qi=/^id:(.+)$/i.exec(t);
+    if(q)nm=q[1];
+    else{const r=idRange(qi?qi[1]:t);
+      if(r){if(extOnly)r[2]='x';(neg?exc:inc).push(r);if(!qi&&/^[a-f]{3,}$/i.test(t))nm=t;}
+      else if(!qi)nm=t;}
+    if(nm)(neg?exNames:names).push(nm.toLowerCase());}
+  return{inc,exc,names,exNames};}
 function dataPat(txt){const p=txt.trim().split(/\s+/).filter(Boolean);if(!p.length)return null;return p.map(x=>/^\?+$/.test(x)?-1:parseInt(x,16));}
 function applyFilter(){
-  if(!S)return;const {inc,exc,names}=tokens($('#fId').value),ch=$('#fCh').value,dir=$('#fDir').value,typ=$('#fTyp').value,pat=dataPat($('#fData').value);
-  const nameKeys=nameTest(names);
+  if(!S)return;const {inc,exc,names,exNames}=tokens($('#fId').value),ch=$('#fCh').value,dir=$('#fDir').value,typ=$('#fTyp').value,pat=dataPat($('#fData').value);
+  const nameKeys=nameTest(names),exKeys=nameTest(exNames);
   const idx=new Uint32Array(S.n);let m=0;const chN=ch===''?-1:+ch;
-  for(let i=0;i<S.n;i++){const f=S.fl[i],id=S.id[i];
+  for(let i=0;i<S.n;i++){const f=S.fl[i],id=S.id[i],ext=!!(f&F_EXT);
     if(chN>=0&&S.ch[i]!==chN)continue; if(dir&&(dir==='Tx')!==!!(f&F_TX))continue;
     if(typ==='err'&&!(f&F_ERR))continue; if(typ==='fd'&&!(f&F_FD))continue; if(typ==='can'&&(f&(F_FD|F_ERR)))continue;
-    if(inc.length||nameKeys){if(f&F_ERR)continue;let ok=inc.some(r=>id>=r[0]&&id<=r[1]);if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
-    if(exc.length&&!(f&F_ERR)&&exc.some(r=>id>=r[0]&&id<=r[1]))continue;
+    if(inc.length||nameKeys){if(f&F_ERR)continue;let ok=inc.some(r=>inRange(r,id,ext));if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
+    if(!(f&F_ERR)&&((exc.length&&exc.some(r=>inRange(r,id,ext)))||(exKeys&&exKeys(i))))continue;
     if(pat){const o=S.off[i],L=S.len[i];let hit=false;for(let s=0;s+pat.length<=L&&!hit;s++){let ok=true;for(let q=0;q<pat.length;q++)if(pat[q]>=0&&S.data[o+s+q]!==pat[q]){ok=false;break;}hit=ok;}if(!hit)continue;}
     idx[m++]=i;}
   view=idx.subarray(0,m);TV.setN(m);$('#fCount').textContent=`${m.toLocaleString()} / ${S.n.toLocaleString()} 件`;$('#nTrace').textContent=m.toLocaleString();
@@ -705,13 +717,13 @@ const EV=new VT($('#ext'),[{h:'#',w:'64px',c:'r dim'},{h:'時刻[s]',w:'96px',c:
   {empty:'拡張IDのフレームはありません',cls:r=>S.fl[eview[r]]&F_TX?'tx':'',onSel:r=>showDetail(eview[r],$('#edetail'))});
 const hexSet=v=>{const a=v.split(/[,\s]+/).filter(Boolean).map(x=>parseInt(x,16)).filter(x=>!isNaN(x));return a.length?new Set(a):null;};
 function buildExt(){
-  if(!S)return;const {inc,exc,names}=tokens($('#eId').value),pg=hexSet($('#ePgn').value),sa=hexSet($('#eSa').value),da=hexSet($('#eDa').value),ch=$('#eCh').value,chN=ch===''?-1:+ch;
-  const nameKeys=nameTest(names);
+  if(!S)return;const {inc,exc,names,exNames}=tokens($('#eId').value,true),pg=hexSet($('#ePgn').value),sa=hexSet($('#eSa').value),da=hexSet($('#eDa').value),ch=$('#eCh').value,chN=ch===''?-1:+ch;
+  const nameKeys=nameTest(names),exKeys=nameTest(exNames);
   const idx=new Uint32Array(S.n);let m=0,all=0;
   for(let i=0;i<S.n;i++){const f=S.fl[i];if(!(f&F_EXT)||(f&F_ERR))continue;all++;const id=S.id[i];
     if(chN>=0&&S.ch[i]!==chN)continue;
-    if(inc.length||nameKeys){let ok=inc.some(r=>id>=r[0]&&id<=r[1]);if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
-    if(exc.length&&exc.some(r=>id>=r[0]&&id<=r[1]))continue;
+    if(inc.length||nameKeys){let ok=inc.some(r=>inRange(r,id,true));if(!ok&&nameKeys)ok=nameKeys(i);if(!ok)continue;}
+    if((exc.length&&exc.some(r=>inRange(r,id,true)))||(exKeys&&exKeys(i)))continue;
     if(pg||sa||da){const j=j1939(id);if(pg&&!pg.has(j.pgn))continue;if(sa&&!sa.has(j.sa))continue;if(da&&(j.da==null||!da.has(j.da)))continue;}
     idx[m++]=i;}
   eview=idx.subarray(0,m);EV.setN(m);$('#eCount').textContent=`${m.toLocaleString()} / 拡張ID ${all.toLocaleString()} 件`;$('#nExt').textContent=all?all.toLocaleString():'0';
