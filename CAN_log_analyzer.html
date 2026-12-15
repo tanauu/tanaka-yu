@@ -470,13 +470,30 @@ function sigValue(s,b){
         else if(s.signed&&v>=2**(s.len-1))v-=2**s.len; }
   return {raw:v,phys:v*s.factor+s.offset};
 }
-function decodeMsg(def,b){
-  const out=[];let mv=null;const mx=def.sigs.find(s=>s.mux===true&&s.muxVal==null);
+function decodeList(sigs,b,out){
+  let mv=null;const mx=sigs.find(s=>s.mux===true&&s.muxVal==null);
   if(mx)mv=sigValue(mx,b).raw;
-  for(const s of def.sigs){
+  for(const s of sigs){
     if(s.muxVal!=null&&s.muxVal!==mv)continue;
     const r=sigValue(s,b);out.push({sig:s,raw:r.raw,phys:r.phys,text:s.vals&&s.vals.get(r.raw)});
   }
+  return out;
+}
+/* Container PDU: フレームのデータを「ヘッダー(ID・長さ)＋中身」の並びに分ける。
+   ヘッダーは短い形式(ID 3バイト＋長さ1バイト)か長い形式(ID 4バイト＋長さ4バイト)。
+   バイト順はビッグエンディアンを基本とし、先頭のIDが定義に無くリトルエンディアンなら有るときはそちらで読む。 */
+function contSplit(b,hl,le){const out=[];let p=0;
+  const u=(o,n)=>{let v=0;for(let k=0;k<n;k++)v=v*256+b[le?o+n-1-k:o+k];return v;};
+  while(p+hl<=b.length){const id=hl===4?u(p,3):u(p,4),len=hl===4?b[p+3]:u(p+4,4);
+    if(id===0&&len===0)break; // 未使用領域
+    p+=hl;if(p+len>b.length)break;out.push({id,data:b.subarray(p,p+len),pos:p});p+=len;}
+  return out;}
+function contParts(cont,b){const d=cont.off?b.subarray(cont.off):b;let r=contSplit(d,cont.hl,false);
+  if(r.length&&!cont.pdus.has(r[0].id)){const l=contSplit(d,cont.hl,true);if(l.length&&cont.pdus.has(l[0].id))r=l;}
+  return r;}
+function decodeMsg(def,b){
+  if(!def.cont)return decodeList(def.sigs,b,[]);
+  const out=[];for(const pt of contParts(def.cont,b)){const P=def.cont.pdus.get(pt.id);if(P)decodeList(P.sigs,pt.data,out);}
   return out;
 }
 const fmtNum=v=>Number.isInteger(v)?String(v):(Math.abs(v)>=1000?v.toFixed(1):+v.toPrecision(6)+'');
@@ -580,7 +597,7 @@ function diagDecode(S,ranges,opts={}){
 
 // ---------- ARXML (AUTOSAR 3.x / 4.x CAN) ----------
 function parseARXML(text){
-  const B=new Map(),st={frames:0,dup:0,container:0,groups:0};
+  const B=new Map(),st={frames:0,dup:0,container:0,groups:0,contained:0,noHid:0};
   const doc=new DOMParser().parseFromString(text,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw new Error($t('ARXMLのXML解析に失敗しました','Failed to parse the ARXML (XML error)'));
   const kid=(e,n)=>{if(!e)return null;for(const c of e.children)if(c.localName===n)return c;return null;};
@@ -615,28 +632,37 @@ function parseARXML(text){
     const c=compu(cm);if(!c.unit&&sys){const u=ref(desc(sys,'UNIT-REF'));if(u)c.unit=tx(kid(u,'DISPLAY-NAME'))||name(u)||'';}
     sigs.push({name:(sys&&name(sys))||name(is),start:start+off,len,intel:bo!=='MOST-SIGNIFICANT-BYTE-FIRST',signed,factor:c.factor,offset:c.offset,min:NaN,max:NaN,unit:c.unit,vt,vals:c.vals,mux:null,muxVal});
   };
-  const loadPdu=(pdu,off,muxVal,sigs,depth)=>{
+  const loadPdu=(pdu,off,muxVal,sigs,depth,ctx)=>{
     if(!pdu||depth>4)return;const t=pdu.localName;
     if(t==='MULTIPLEXED-I-PDU'){
       const sb=tx(kid(pdu,'SELECTOR-FIELD-BYTE-ORDER'));
       sigs.push({name:name(pdu)+'_selector',start:num(kid(pdu,'SELECTOR-FIELD-START-POSITION'))+off,len:num(kid(pdu,'SELECTOR-FIELD-LENGTH')),intel:sb!=='MOST-SIGNIFICANT-BYTE-FIRST',signed:false,factor:1,offset:0,min:NaN,max:NaN,unit:'',vt:0,vals:null,mux:true,muxVal:null});const sel=sigs[sigs.length-1];
-      for(const sp of [...all(pdu,'STATIC-PART'),...all(pdu,'STATIC-PARTS')])loadPdu(ref(kid(sp,'I-PDU-REF')),off,muxVal,sigs,depth+1);
-      for(const a of all(pdu,'DYNAMIC-PART-ALTERNATIVE')){const tmp=[];loadPdu(ref(kid(a,'I-PDU-REF')),off,num(kid(a,'SELECTOR-FIELD-CODE')),tmp,depth+1);
+      for(const sp of [...all(pdu,'STATIC-PART'),...all(pdu,'STATIC-PARTS')])loadPdu(ref(kid(sp,'I-PDU-REF')),off,muxVal,sigs,depth+1,ctx);
+      for(const a of all(pdu,'DYNAMIC-PART-ALTERNATIVE')){const tmp=[];loadPdu(ref(kid(a,'I-PDU-REF')),off,num(kid(a,'SELECTOR-FIELD-CODE')),tmp,depth+1,ctx);
         for(const g of tmp){if(g.start===sel.start&&g.len===sel.len){if(g.vals&&!sel.vals)sel.vals=g.vals;continue;}sigs.push(g);}}
-    } else if(t==='SECURED-I-PDU'){const pt=ref(kid(pdu,'PAYLOAD-REF'));loadPdu(pt&&ref(kid(pt,'I-PDU-REF')),off,muxVal,sigs,depth+1);}
-    else if(t==='CONTAINER-I-PDU'){st.container++;}
+    } else if(t==='SECURED-I-PDU'){const pt=ref(kid(pdu,'PAYLOAD-REF'));loadPdu(pt&&ref(kid(pt,'I-PDU-REF')),off,muxVal,sigs,depth+1,ctx);}
+    else if(t==='CONTAINER-I-PDU'){ // 中身のPDUをヘッダーIDごとに持つ。信号の位置は中身のPDUの先頭からのビット位置
+      const ht=tx(kid(pdu,'HEADER-TYPE')),hl=ht==='LONG-HEADER'?8:ht==='SHORT-HEADER'?4:0;
+      if(!hl||!ctx){st.container++;return;} // ヘッダーなし(固定配置)は未対応
+      const cont=ctx.cont||(ctx.cont={hl,off:off>>3,pdus:new Map()});
+      for(const r of all(pdu,'CONTAINED-PDU-TRIGGERING-REF')){const pt=ref(r),ip=pt&&ref(kid(pt,'I-PDU-REF'));if(!ip)continue;
+        const hid=num(desc(desc(ip,'CONTAINED-I-PDU-PROPS'),hl===8?'HEADER-ID-LONG-HEADER':'HEADER-ID-SHORT-HEADER'));
+        if(isNaN(hid)){st.noHid++;continue;}
+        const tmp=[];loadPdu(ip,0,null,tmp,depth+1,null);const pn=name(ip);
+        for(const g of tmp){g.cid=hid;g.pdu=pn;sigs.push(g);}
+        cont.pdus.set(hid,{name:pn,sigs:tmp});st.contained++;}}
     else for(const mp of all(pdu,'I-SIGNAL-TO-I-PDU-MAPPING'))loadSig(mp,off,muxVal,sigs);
   };
   for(const ft of all(doc,'CAN-FRAME-TRIGGERING')){
     const id=num(kid(ft,'IDENTIFIER'));if(isNaN(id))continue;
     const ext=tx(kid(ft,'CAN-ADDRESSING-MODE'))==='EXTENDED'||id>0x7FF;
     const fr=ref(kid(ft,'FRAME-REF'));if(!fr)continue;
-    const sigs=[];for(const pm of all(fr,'PDU-TO-FRAME-MAPPING'))loadPdu(ref(kid(pm,'PDU-REF')),num(kid(pm,'START-POSITION'))||0,null,sigs,0);
+    const sigs=[],ctx={};for(const pm of all(fr,'PDU-TO-FRAME-MAPPING'))loadPdu(ref(kid(pm,'PDU-REF')),num(kid(pm,'START-POSITION'))||0,null,sigs,0,ctx);
     const raw=ext?id+0x80000000:id;
     let cl=ft;while(cl&&cl.localName!=='CAN-CLUSTER')cl=cl.parentElement;const cn=(cl&&name(cl))||'CAN';
     if(!B.has(cn))B.set(cn,new Map());const M=B.get(cn);
     if(M.has(raw)){st.dup++;continue;}
-    M.set(raw,{raw,name:name(fr)||name(ft),dlc:num(kid(fr,'FRAME-LENGTH'))||8,tx:'',sigs});st.frames++;
+    M.set(raw,{raw,name:name(fr)||name(ft),dlc:num(kid(fr,'FRAME-LENGTH'))||8,tx:'',sigs,cont:ctx.cont||null});st.frames++;
   }
   return{buses:[...B].map(([name,map])=>({name,map})),st};
 }
@@ -738,13 +764,14 @@ function showDetail(i,d=$('#detail')){
   if(f&F_ERR){d.innerHTML=`<div class="det"><h2>Error Frame</h2><p class="mono">t=${S.t[i].toFixed(6)} s / Ch${S.ch[i]}</p></div>`;return;}
   const D=def(i);let h=`<div class="det"><h2 class="mono">${fmtId(S.id[i],f&F_EXT)} ${D?esc(D.name):''}</h2>${f&F_EXT?(()=>{const j=j1939(S.id[i]);return`<div class="hint mono">Prio ${j.p} · PGN ${hex(j.pgn,5)} (${j.pgn}) · ${j.da!=null?'DA '+hex(j.da,2)+' · ':''}SA ${hex(j.sa,2)}</div>`})():''}
   <div class="hint mono">t=${S.t[i].toFixed(6)} s · Ch${S.ch[i]} · ${dirS(i)} · ${typS(i)} · DLC ${S.dlc[i]} (${S.len[i]} B)${S.prev[i]>=0?` · ${$t('周期','period')} ${((S.t[i]-S.t[S.prev[i]])*1000).toFixed(3)} ms`:''}</div>`;
-  if(D){const sg=decodeMsg(D,b);h+=`<table><tr><th>${$t('信号','Signal')}</th><th>${$t('物理値','Physical')}</th><th>raw</th><th></th></tr>${sg.map((s,k)=>`<tr><td>${esc(s.sig.name)}</td><td>${esc(fmtNum(s.phys))} ${esc(s.sig.unit)}${s.text?` <span class="dim">(${esc(s.text)})</span>`:''}</td><td class="dim">${typeof s.raw==='number'?s.raw:String(s.raw)}</td><td><button class="sm" data-g="${k}">${$t('グラフ','Graph')}</button></td></tr>`).join('')}</table>`;}
+  if(D&&D.cont){const P=contParts(D.cont,b);h+=`<div class="hint mono">Container PDU: ${P.length?P.map(pt=>{const q=D.cont.pdus.get(pt.id);return`${q?esc(q.name):$t('未定義','undefined')} (ID 0x${hex(pt.id,D.cont.hl===4?6:8)}, ${pt.data.length} B)`;}).join(' · '):$t('PDUなし','no PDUs')}</div>`;}
+  if(D){const sg=decodeMsg(D,b);h+=`<table><tr><th>${$t('信号','Signal')}</th><th>${$t('物理値','Physical')}</th><th>raw</th><th></th></tr>${sg.map((s,k)=>`<tr><td>${s.sig.pdu?`<span class="dim">${esc(s.sig.pdu)} › </span>`:''}${esc(s.sig.name)}</td><td>${esc(fmtNum(s.phys))} ${esc(s.sig.unit)}${s.text?` <span class="dim">(${esc(s.text)})</span>`:''}</td><td class="dim">${typeof s.raw==='number'?s.raw:String(s.raw)}</td><td><button class="sm" data-g="${k}">${$t('グラフ','Graph')}</button></td></tr>`).join('')}</table>`;}
   else h+=`<p class="hint">${$t('DB定義なし。「DB管理」でDBC/ARXMLを読み込むと信号をデコードできます。グラフタブの「カスタム」でビット指定も可能です。','No DB definition. Load a DBC/ARXML in "DB manager" to decode the signals. You can also pick bits with "Custom" in the Graph tab.')}</p>`;
   h+=`<div class="bits"><div></div>${[7,6,5,4,3,2,1,0].map(x=>`<div class="dim">${x}</div>`).join('')}<div></div>`;
   for(let k=0;k<b.length;k++){h+=`<div class="dim">B${k}</div>`;for(let x=7;x>=0;x--)h+=`<div class="${b[k]>>x&1?'on':''}">${b[k]>>x&1}</div>`;h+=`<div>${hex(b[k],2)}</div>`;}
   h+='</div>';const a=Array.from(b,c=>c>=32&&c<127?String.fromCharCode(c):'.').join('');h+=`<p class="hint mono">ASCII: ${esc(a)}</p></div>`;
   d.innerHTML=h;
-  d.querySelectorAll('[data-g]').forEach(bt=>bt.onclick=()=>{const s=decodeMsg(D,b)[+bt.dataset.g].sig;addSeries(S.key(i),s,`${D.name}.${s.name}`);showTab('graph');});
+  d.querySelectorAll('[data-g]').forEach(bt=>bt.onclick=()=>{const s=decodeMsg(D,b)[+bt.dataset.g].sig;addSeries(S.key(i),s,`${D.name}.${s.pdu?s.pdu+'.':''}${s.name}`);showTab('graph');});
 }
 
 /* ---------- extended IDs ---------- */
@@ -800,19 +827,22 @@ const CA='#ff7a1a',CB='#d6336c';
 function fillGraphSel(){
   const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('');fillSig();
 }
-function fillSig(){const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
+const sigLbl=s=>(s.pdu?s.pdu+' › ':'')+s.name; // Container PDU の信号は PDU 名を前に付ける
+function fillSig(){const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(sigLbl(s))}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
 function togC(){$('#gCustom').hidden=$('#gSig').value!=='c';}
 $('#gMsg').onchange=fillSig;$('#gSig').onchange=togC;
 $('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
-  if(v!=='c'){const s=D.sigs[+v];addSeries(k,s,`${D.name}.${s.name}`);}
+  if(v!=='c'){const s=D.sigs[+v];addSeries(k,s,`${D.name}.${s.pdu?s.pdu+'.':''}${s.name}`);}
   else{const st=+$('#cStart').value,ln=+$('#cLen').value;const lbl=$('#cName').value.trim()||`${fmtId(rawId(k%4294967296),rawExt(k%4294967296))} [${st}|${ln}]`;const um=/\[(.*)\]$/.exec(lbl);
     addSeries(k,{name:lbl,start:st,len:ln,intel:$('#cOrd').value==='1',signed:$('#cSgn').value==='1',factor:+$('#cFac').value||1,offset:+$('#cOff').value||0,unit:um?um[1]:'',vt:0,vals:null},lbl);}};
 function addSeries(key,sig,label){
-  // マルチプレクス信号は、セレクタ値が一致するフレームだけを使う
-  const D=sig.muxVal!=null?defK(key):null,mx=D?D.sigs.find(s=>s.mux===true&&s.muxVal==null):null;
+  // マルチプレクス信号は、セレクタ値が一致するフレームだけを使う。Container PDU の信号は、フレーム内のその PDU から取り出す
+  const D0=defK(key),cont=sig.cid!=null&&D0&&D0.cont?D0.cont:null;
+  const pool=cont?((cont.pdus.get(sig.cid)||{sigs:[]}).sigs):(D0?D0.sigs:[]),mx=sig.muxVal!=null?pool.find(s=>s.mux===true&&s.muxVal==null):null;
   const t=[],v=[];for(let i=0;i<S.n;i++)if(!(S.fl[i]&(F_ERR|F_RTR))&&S.key(i)===key){const b=S.bytes(i);
-    if(mx&&Number(sigValue(mx,b).raw)!==sig.muxVal)continue;t.push(S.t[i]);v.push(sigValue(sig,b).phys);}
-  if(!t.length){toast(mx?$t(`マルチプレクサ値 ${sig.muxVal} のフレームがありません`,`No frames with multiplexer value ${sig.muxVal}`):$t('該当メッセージがありません','No matching frames'));return;}
+    const segs=cont?contParts(cont,b).filter(pt=>pt.id===sig.cid).map(pt=>pt.data):[b];
+    for(const d of segs){if(mx&&Number(sigValue(mx,d).raw)!==sig.muxVal)continue;t.push(S.t[i]);v.push(sigValue(sig,d).phys);}}
+  if(!t.length){toast(mx?$t(`マルチプレクサ値 ${sig.muxVal} のフレームがありません`,`No frames with multiplexer value ${sig.muxVal}`):cont?$t(`PDU ${sig.pdu} を含むフレームがありません`,`No frames contain PDU ${sig.pdu}`):$t('該当メッセージがありません','No matching frames'));return;}
   G.ser.push({key,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length]});
   if(G.ser.length===1)fitAll();renderGList();drawG();
 }
@@ -1001,7 +1031,7 @@ function savedCh(n){try{const v=localStorage.getItem(chKey(n));return v==null?nu
 function addDb(name,map,ch){DBS.push({name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
 async function loadDbc(files){dropSample();let n=0,notes=[],multi=false;
   for(const f of files){try{const txt=await readText(f);
-    if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs are not supported`));
+    if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
       if(r.buses.length>1)multi=true;
       for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}}
     else{const nm=f.name,sc=savedCh(nm);addDb(nm,parseDBC(txt),sc!=null?sc:0);n++;}}
