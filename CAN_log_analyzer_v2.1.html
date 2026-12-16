@@ -51,6 +51,7 @@ nav .n{font-weight:400;font-size:12px;color:var(--mu);margin-left:4px}
   <button role="tab" data-t="stats">ID統計<span class="n" id="nStats"></span></button>
   <button role="tab" data-t="graph">グラフ<span class="n" id="nGraph"></span></button>
   <button role="tab" data-t="diag">診断 (UDS/OBD)<span class="n" id="nDiag"></span></button>
+  <button role="tab" data-t="eth">Ethernet<span class="n" id="nEth"></span></button>
 </nav>
 
 <style>
@@ -228,6 +229,38 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
   <div id="diag" style="flex:1;min-height:0"></div>
   <div id="ddet" class="hint">行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。</div>
 </section>
+
+<style>
+.seg{display:inline-flex;border:1px solid var(--ln);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:30px;padding:4px 12px;background:var(--pn)}
+.seg button+button{border-left:1px solid var(--ln)}
+.seg button.on{background:#10223a;color:#fff}:root[data-theme=dark] .seg button.on{background:var(--sky);color:#10223a}
+#t-eth [hidden]{display:none!important}
+#xF,#xS,#xD{height:100%;min-height:0}
+.ep{font:600 11.5px/1 Inter,sans-serif}
+.det h3{font:600 13px Inter,sans-serif;margin:12px 0 4px}
+.xmsg{border:1px solid var(--ln);border-radius:8px;padding:8px 10px;margin:10px 0}
+.xmsg.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.xmsg h3{font:600 13px/1.3 var(--mono);margin:0 0 4px}
+.xmsg p{margin:6px 0 0;font-size:12.5px}
+.hexd{font:11.5px/1.45 var(--mono);white-space:pre;overflow:auto;margin:4px 0;background:var(--hv);padding:6px 8px;border-radius:6px}
+.sdl{margin:4px 0;padding-left:18px;font-size:12px}
+</style>
+<section class="tab" id="t-eth">
+  <div class="bar">
+    <span class="seg" id="eMode" role="group" aria-label="表示の切り替え"><button data-m="f" class="on">フレーム</button><button data-m="s">SOME/IP</button><button data-m="d">DoIP</button></span>
+    <label>Ch <select id="xCh"><option value="">全て</option></select></label>
+    <label class="xo xf">プロトコル <select id="xProto"><option value="">全て</option><option value="2">IPv4</option><option value="3">IPv6</option><option value="4">UDP</option><option value="5">TCP</option><option value="6">SOME/IP</option><option value="7">SOME/IP-SD</option><option value="9">PDU</option><option value="8">DoIP</option><option value="1">ARP</option><option value="10">ICMP</option><option value="0">Ethernet（その他）</option></select></label>
+    <label class="xo xs" hidden>種類 <select id="xMt"><option value="">全て</option><option value="ntf">通知 (イベント)</option><option value="req">要求</option><option value="resp">応答</option><option value="err">エラー</option><option value="sd">SD</option><option value="pdu">PDU</option></select></label>
+    <label class="xo xd" hidden>種別 <select id="xDk"><option value="">全て</option><option value="Req">要求</option><option value="Pos">肯定応答</option><option value="Neg">否定応答</option><option value="Ctl">制御・ACK</option></select></label>
+    <label>検索 <input id="xQ" placeholder="IP・ポート・ID・名前" size="20" title="部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。"></label>
+    <span class="sp"></span><span class="hint" id="xCount"></span>
+  </div>
+  <div class="split">
+    <div style="min-height:0;border-right:1px solid var(--ln)"><div id="xF"></div><div id="xS" hidden></div><div id="xD" hidden></div></div>
+    <aside id="xdet" style="overflow:auto;padding:14px;background:var(--pn)"></aside>
+  </div>
+</section>
 </main>
 
 <style>
@@ -250,7 +283,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .sm{min-height:26px;padding:2px 8px;font-size:12px}
 </style>
 <div id="drop">ここにドロップ (.asc / .blf / .dbc / .arxml)</div>
-<div id="menu"><button data-x="csv">トレース(フィルタ後)をCSV</button><button data-x="asc">トレース(フィルタ後)をASC</button><button data-x="stats">ID統計をCSV</button><button data-x="diag">診断結果をCSV</button></div>
+<div id="menu"><button data-x="csv">トレース(フィルタ後)をCSV</button><button data-x="asc">トレース(フィルタ後)をASC</button><button data-x="stats">ID統計をCSV</button><button data-x="diag">診断結果をCSV</button><button data-x="eth">Ethernet(表示中)をCSV</button></div>
 <div id="dbp" role="dialog" aria-label="DB管理"><div class="dbbox">
   <div style="display:flex;align-items:center;gap:10px"><h2 style="font:600 20px Outfit,Inter;margin:0;flex:1">DB管理</h2><button id="dbAdd" class="pri">DBC / ARXMLを追加</button><button id="dbClose">閉じる</button></div>
   <p class="hint">DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。</p>
@@ -283,6 +316,8 @@ class MsgStore{
     const p=new Int32Array(this.n),last=new Map();
     for(let i=0;i<this.n;i++){if(this.fl[i]&F_ERR){p[i]=-1;continue}const k=this.key(i);const j=last.get(k);p[i]=j===undefined?-1:j;last.set(k,i);}
     this.prev=p;
+    const E=this.eth,a=[],b=[];if(this.n){a.push(this.t[0]);b.push(this.t[this.n-1]);}if(E&&E.n){a.push(E.t[0]);b.push(E.t[E.n-1]);}
+    this.t0=a.length?Math.min(...a):0;this.t1=b.length?Math.max(...b):0;this.nAll=this.n+(E?E.n:0); // CAN と Ethernet を合わせた時間の範囲
   }
 }
 const keyCh=k=>Math.floor(k/4294967296), keyRaw=k=>k%4294967296;
@@ -303,6 +338,7 @@ function ascLine(s,st,S){
   const tk=s.split(/\s+/); let t=parseFloat(tk[0]); if(isNaN(t))return;
   if(st.relative){t+=st.lastT;} st.lastT=t;
   const rx=st.hex?16:10;
+  if(/^eth$/i.test(tk[1])){ascEth(tk,t,S);return;}
   if(tk[1]==='CANFD'){
     const ch=parseInt(tk[2],10); if(isNaN(ch))return;
     if(tk[4]==='ErrorFrame'){S.push(t,ch,0,F_ERR,0,null,0,0);return;}
@@ -351,6 +387,10 @@ async function inflate(u8){
   const out=new Response(new Blob([u8]).stream().pipeThrough(ds));
   return new Uint8Array(await out.arrayBuffer());
 }
+// オブジェクトの後ろの詰め物（4バイト境界）。種類によって有無が違うので、次の LOBJ がある方を選ぶ
+const BLF_NOPAD=new Set([101,120,121]);
+const isLobj=(b,o)=>o+4<=b.length&&b[o]===0x4C&&b[o+1]===0x4F&&b[o+2]===0x42&&b[o+3]===0x4A;
+function blfPad(b,o,os,ot){const pd=os%4;if(!pd||isLobj(b,o+os))return os;if(isLobj(b,o+os+pd))return os+pd;return BLF_NOPAD.has(ot)?os:os+pd;}
 function blfInner(buf,dv,S,stat){ // parse objects in buf, return consumed bytes
   let pos=0;const L=buf.length;
   while(pos+16<=L){
@@ -384,9 +424,10 @@ function blfInner(buf,dv,S,stat){ // parse objects in buf, return consumed bytes
         S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,dp,n);break;}
       case 2: case 73: case 104:{ // CAN_ERROR / ERROR_EXT / FD_ERROR_64
         const ch=ot===104?buf[p]:dv.getUint16(p,true); S.push(t,ch,0,F_ERR,0,null,0,0);break;}
+      case 71: case 120: case 121: blfEth(ot,buf,dv,p,pos+os,t,S);break; // Ethernet
       default: stat.other=(stat.other||0)+1;
     }
-    pos+=os; if(ot!==101)pos+=os%4;
+    pos+=blfPad(buf,pos,os,ot);
   }
   return Math.min(pos,L);
 }
@@ -423,9 +464,10 @@ async function parseBLF(file,onProg){
   for(;;){
     if(buf.length-bpos<16&&!await need(16))break;
     if(!(buf[bpos]===0x4C&&buf[bpos+1]===0x4F&&buf[bpos+2]===0x42&&buf[bpos+3]===0x4A)){bpos++;continue;}
-    const os=u32(bpos+8),ot=u32(bpos+12),pad=ot===101?0:os%4; /* CAN_FD_MESSAGE_64 is not padded */
+    const os=u32(bpos+8),ot=u32(bpos+12);
     if(os<16)break;
-    if(buf.length-bpos<os+pad)await need(os+pad);
+    if(buf.length-bpos<os+8)await need(os+8);
+    const pad=blfPad(buf,bpos,os,ot)-os; /* padding differs by object type: pick the one followed by LOBJ */
     if(buf.length-bpos<os)break; // truncated object at the end of the file
     if(ot===10){
       const cm=u16(bpos+16),d=buf.subarray(bpos+32,bpos+os);
@@ -436,6 +478,167 @@ async function parseBLF(file,onProg){
   }
   S.meta.format='BLF';S.meta.skipped=stat.other||0;S.finish();return S;
 }
+
+// ---------- Ethernet ----------
+// フレームは宛先MACから始まる Ethernet フレーム全体（FCS なし）で持つ
+class EthStore{
+  constructor(){this.n=0;this.cap=0;this.data=new Uint8Array(1<<20);this.dpos=0;this._grow(4096);this.chans=new Set();}
+  _grow(c){const g=(A,o)=>{const a=new A(c);if(o)a.set(o.subarray(0,this.n));return a};
+    this.t=g(Float64Array,this.t);this.ch=g(Uint16Array,this.ch);this.dir=g(Uint8Array,this.dir);this.len=g(Uint16Array,this.len);this.off=g(Float64Array,this.off);this.cap=c;}
+  push(t,ch,dir,src,so,len){
+    if(this.n>=this.cap)this._grow(this.cap*2);
+    if(this.dpos+len>this.data.length){const d=new Uint8Array(Math.max(this.data.length*2,this.dpos+len));d.set(this.data.subarray(0,this.dpos));this.data=d;}
+    const i=this.n++;this.t[i]=t;this.ch[i]=ch;this.dir[i]=dir;this.len[i]=len;this.off[i]=this.dpos;
+    this.data.set(src.subarray(so,so+len),this.dpos);this.dpos+=len;this.chans.add(ch);}
+  bytes(i){return this.data.subarray(this.off[i],this.off[i]+this.len[i]);}
+}
+const ethOf=S=>S.eth||(S.eth=new EthStore());
+function blfEth(ot,buf,dv,p,end,t,S){ // BLF の Ethernet オブジェクト（並びは vector_blf に合わせる）
+  if(ot===71){ // ETHERNET_FRAME: MAC・EtherType・VLAN は別の欄、ペイロードはその後ろ
+    const ch=dv.getUint16(p+6,true),dir=dv.getUint16(p+14,true),et=dv.getUint16(p+16,true),tpid=dv.getUint16(p+18,true),tci=dv.getUint16(p+20,true),pl=dv.getUint16(p+22,true),dp=p+32,n=Math.max(0,Math.min(pl,end-dp));
+    if(dir===2){S.meta.ethTxrq=(S.meta.ethTxrq||0)+1;return;}
+    const v=tpid?4:0,f=new Uint8Array(14+v+n);f.set(buf.subarray(p+8,p+14),0);f.set(buf.subarray(p,p+6),6);let o=12;
+    if(tpid){f[12]=tpid>>8;f[13]=tpid&255;f[14]=tci>>8;f[15]=tci&255;o=16;}f[o]=et>>8;f[o+1]=et&255;f.set(buf.subarray(dp,dp+n),o+2);
+    ethOf(S).push(t,ch,dir?1:0,f,0,f.length);return;}
+  // ETHERNET_FRAME_EX (120) / FORWARDED (121): frameData にフレーム全体
+  const ch=dv.getUint16(p+4,true),dir=dv.getUint16(p+20,true),fl=dv.getUint16(p+22,true),dp=p+32,n=Math.max(0,Math.min(fl,end-dp));
+  if(dir===2){S.meta.ethTxrq=(S.meta.ethTxrq||0)+1;return;}
+  if(n>=14)ethOf(S).push(t,ch,dir?1:0,buf,dp,n);}
+// ASC の Ethernet 行: <時刻> ETH <Ch> <Rx|Tx> <長さ>:<16進データ> …（データが空白区切りでも読む）
+function ascEth(tk,t,S){let ch=NaN,dir=-1,data=null;
+  for(let k=2;k<tk.length;k++){const w=tk[k];
+    if(isNaN(ch)&&/^\d+$/.test(w)){ch=+w;continue;}
+    if(dir<0&&/^(rx|tx|txrq)$/i.test(w)){dir=/^txrq$/i.test(w)?2:/^tx$/i.test(w)?1:0;continue;}
+    const m=/^([0-9a-f]+):([0-9a-f]*)$/i.exec(w);
+    if(m&&data==null){let h=m[2];if(!h)while(k+1<tk.length&&/^[0-9a-f]{2}$/i.test(tk[k+1]))h+=tk[++k];data=h;}}
+  if(!data||data.length<28){let best='';for(let k=2;k<tk.length;k++){const w=tk[k];if(/^[0-9a-f]+$/i.test(w)&&!(w.length%2)&&w.length>best.length)best=w;}if(best.length>=28)data=best;}
+  if(!data||data.length<28||data.length%2){S.meta.ethBad=(S.meta.ethBad||0)+1;return;}
+  if(dir===2){S.meta.ethTxrq=(S.meta.ethTxrq||0)+1;return;}
+  const b=new Uint8Array(data.length/2);for(let k=0;k<b.length;k++)b[k]=parseInt(data.substr(k*2,2),16);
+  ethOf(S).push(t,isNaN(ch)?1:ch,dir===1?1:0,b,0,b.length);}
+
+const u16be=(b,o)=>b[o]<<8|b[o+1],u32be=(b,o)=>(b[o]<<24|b[o+1]<<16|b[o+2]<<8|b[o+3])>>>0;
+const macS=b=>Array.from(b,v=>hex(v,2).toLowerCase()).join(':');
+const ip4S=b=>Array.from(b).join('.');
+function ip6S(b){const g=[];for(let k=0;k<16;k+=2)g.push((b[k]<<8|b[k+1]).toString(16));let bs=-1,bl=0;for(let k=0;k<8;){if(g[k]==='0'){let j=k;while(j<8&&g[j]==='0')j++;if(j-k>bl){bs=k;bl=j-k;}k=j;}else k++;}
+  return bl>1?(g.slice(0,bs).join(':')+'::'+g.slice(bs+bl).join(':')):g.join(':');}
+const ipS=ip=>ip.v===4?ip4S(ip.src):ip6S(ip.src),ipD=ip=>ip.v===4?ip4S(ip.dst):ip6S(ip.dst);
+// 層ごとに分ける: Ethernet → VLAN → IPv4/IPv6 → UDP/TCP。pay/payEnd はアプリのデータの範囲
+function ethParse(b){const r={et:0,vlan:[]};if(b.length<14)return r;r.dst=b.subarray(0,6);r.src=b.subarray(6,12);
+  let o=12,et=u16be(b,o);
+  while((et===0x8100||et===0x88A8||et===0x9100)&&o+6<=b.length){const tci=u16be(b,o+2);r.vlan.push({id:tci&0xFFF,pcp:tci>>13});o+=4;et=u16be(b,o);}
+  r.et=et;let p=o+2;r.l3=p;
+  const l4=(q,end,pr)=>{
+    if(pr===17&&q+8<=end){const ul=u16be(b,q+4);r.udp={sp:u16be(b,q),dp:u16be(b,q+2),len:ul};r.pay=q+8;r.payEnd=Math.min(end,ul>=8?q+ul:end);}
+    else if(pr===6&&q+20<=end){const doff=(b[q+12]>>4)*4;r.tcp={sp:u16be(b,q),dp:u16be(b,q+2),seq:u32be(b,q+4),ack:u32be(b,q+8),fl:b[q+13]|((b[q+12]&1)<<8),win:u16be(b,q+14)};r.pay=Math.min(end,q+doff);r.payEnd=end;}};
+  if(et===0x0800&&p+20<=b.length){const ihl=(b[p]&15)*4,tl=u16be(b,p+2),fw=u16be(b,p+6),fo=(fw&0x1FFF)*8,mf=!!(fw&0x2000),end=Math.min(b.length,tl>=20?p+tl:b.length);
+    r.ip={v:4,src:b.subarray(p+12,p+16),dst:b.subarray(p+16,p+20),proto:b[p+9],ttl:b[p+8],len:tl,id:u16be(b,p+4),frag:fo>0||mf,fo,mf};
+    if(fo===0)l4(p+ihl,end,b[p+9]);}
+  else if(et===0x86DD&&p+40<=b.length){const end=Math.min(b.length,p+40+u16be(b,p+4));let nh=b[p+6],q=p+40,frag=false,fo=0;
+    for(let k=0;k<8&&(nh===0||nh===43||nh===60||nh===44)&&q+8<=end;k++){if(nh===44){frag=true;fo=u16be(b,q+2)>>3<<3;nh=b[q];q+=8;}else{const hl=(b[q+1]+1)*8;nh=b[q];q+=hl;}}
+    r.ip={v:6,src:b.subarray(p+8,p+24),dst:b.subarray(p+24,p+40),proto:nh,ttl:b[p+7],len:end-p,frag,fo};if(!fo)l4(q,end,nh);}
+  else if(et===0x0806&&p+28<=b.length)r.arp={op:u16be(b,p+6),sha:b.subarray(p+8,p+14),spa:b.subarray(p+14,p+18),tha:b.subarray(p+18,p+24),tpa:b.subarray(p+24,p+28)};
+  return r;}
+
+// SOME/IP
+const SOMEIP_MT={0x00:'Request',0x01:'RequestNoReturn',0x02:'Notification',0x40:'RequestACK',0x41:'RequestNoReturnACK',0x42:'NotificationACK',0x80:'Response',0x81:'Error',0xC0:'ResponseACK',0xC1:'ErrorACK'};
+const SOMEIP_RC=['E_OK','E_NOT_OK','E_UNKNOWN_SERVICE','E_UNKNOWN_METHOD','E_NOT_READY','E_NOT_REACHABLE','E_TIMEOUT','E_WRONG_PROTOCOL_VERSION','E_WRONG_INTERFACE_VERSION','E_MALFORMED_MESSAGE','E_WRONG_MESSAGE_TYPE'];
+const mtName=mt=>(SOMEIP_MT[mt&~0x20]||'0x'+hex(mt,2))+(mt&0x20?' (TP)':'');
+function someipHdr(b,o){return{id:u32be(b,o),svc:u16be(b,o),meth:u16be(b,o+2),len:u32be(b,o+4),cli:u16be(b,o+8),ses:u16be(b,o+10),pv:b[o+12],iv:b[o+13],mt:b[o+14],rc:b[o+15]};}
+// d の中の SOME/IP メッセージを並べる（1つの UDP に複数入ることがある）。形が合わなければ空
+function someipSplit(d){const out=[];let p=0;
+  while(p+16<=d.length){const len=u32be(d,p+4),mt=d[p+14];if(len<8||p+8+len>d.length||d[p+12]!==1||SOMEIP_MT[mt&~0x20]==null)break;out.push([p,8+len]);p+=8+len;}
+  return p===d.length||(out.length&&d.length-p<16&&!d.subarray(p).some(v=>v))?out:[];}
+// SoAd の PDU ヘッダー（ID 4バイト＋長さ 4バイト）で並んだ PDU。最初の ID が定義にあるときだけ
+function soadSplit(d,defs){if(!defs||d.length<8||!defs.has(u32be(d,0)))return[];const out=[];let p=0;
+  while(p+8<=d.length){const len=u32be(d,p+4);if(p+8+len>d.length)return[];out.push([p,8+len]);p+=8+len;}
+  return p===d.length?out:[];}
+function sdSummary(b,o,len){ // SOME/IP-SD のエントリ
+  const e=[],end=o+8+len;let q=o+16+4;if(q+4>end)return e;const el=u32be(b,q);q+=4;const ee=Math.min(end,q+el);
+  const T={0:'FindService',1:'OfferService',6:'SubscribeEventgroup',7:'SubscribeEventgroupAck'};
+  for(;q+16<=ee;q+=16){const ty=b[q],ttl=b[q+9]<<16|b[q+10]<<8|b[q+11],svc=u16be(b,q+4),ins=u16be(b,q+6);
+    let n=T[ty]||'Entry 0x'+hex(ty,2);if(ttl===0)n=ty===1?'StopOfferService':ty===6?'StopSubscribeEventgroup':ty===7?'SubscribeEventgroupNack':n;
+    e.push(`${n} 0x${hex(svc,4)}.0x${hex(ins,4)}`+(ty>=4?` EG 0x${hex(u16be(b,q+14),4)}`:` v${b[q+8]}`)+(ttl&&ttl!==0xFFFFFF?` TTL ${ttl}`:''));}
+  return e;}
+
+// DoIP（ISO 13400-2）
+const DOIP={0x0000:'GenericHeaderNACK',0x0001:'VehicleIdentificationRequest',0x0002:'VehicleIdentificationRequestEID',0x0003:'VehicleIdentificationRequestVIN',0x0004:'VehicleAnnouncement',0x0005:'RoutingActivationRequest',0x0006:'RoutingActivationResponse',0x0007:'AliveCheckRequest',0x0008:'AliveCheckResponse',0x4001:'EntityStatusRequest',0x4002:'EntityStatusResponse',0x4003:'PowerModeRequest',0x4004:'PowerModeResponse',0x8001:'DiagnosticMessage',0x8002:'DiagnosticMessageACK',0x8003:'DiagnosticMessageNACK'};
+const DOIP_RA={0x00:'denied: unknown source address',0x01:'denied: all sockets registered',0x02:'denied: SA differs',0x03:'denied: SA already active',0x04:'denied: missing authentication',0x05:'denied: rejected confirmation',0x06:'denied: unsupported activation type',0x07:'denied: TLS required',0x10:'successful',0x11:'confirmation required'};
+const DOIP_DN={0x02:'invalid source address',0x03:'unknown target address',0x04:'diagnostic message too large',0x05:'out of memory',0x06:'target unreachable',0x07:'unknown network',0x08:'transport protocol error'};
+const DOIP_GN={0x00:'incorrect pattern format',0x01:'unknown payload type',0x02:'message too large',0x03:'out of memory',0x04:'invalid payload length'};
+function doipDecode(m){const d=m.body,ty=m.type;m.svc=DOIP[ty]||'Payload 0x'+hex(ty,4);m.kind='Ctl';m.detail='';
+  const la=o=>d.length>=o+2?u16be(d,o):null;
+  if(ty===0x8001&&d.length>=4){m.sa=la(0);m.ta=la(2);m.pl=d.subarray(4);const u=uds(m.pl);m.kind=u.kind;m.sid=u.sid;m.nrc=u.nrc;m.svc=u.svc;m.detail=u.detail;m.uds=true;}
+  else if((ty===0x8002||ty===0x8003)&&d.length>=5){m.sa=la(0);m.ta=la(2);m.kind=ty===0x8002?'Ack':'Nack';m.detail=ty===0x8002?'ACK':`NACK ${hex(d[4],2)} ${DOIP_DN[d[4]]||''}`;m.pl=d.subarray(5);}
+  else if(ty===0x0005&&d.length>=3){m.sa=la(0);m.detail=`activation type ${hex(d[2],2)}`;}
+  else if(ty===0x0006&&d.length>=5){m.ta=la(0);m.sa=la(2);m.detail=`${hex(d[4],2)} ${DOIP_RA[d[4]]||''}`;m.kind=d[4]===0x10?'Ack':'Nack';}
+  else if(ty===0x0008&&d.length>=2){m.sa=la(0);}
+  else if(ty===0x0004&&d.length>=32){m.sa=la(17);const v=ascii(d.subarray(0,17));m.detail=`VIN ${v||hx(d.subarray(0,17))} · LA ${hex(m.sa,4)} · EID ${hx(d.subarray(19,25))}`;}
+  else if(ty===0x0000&&d.length>=1){m.kind='Nack';m.detail=`${hex(d[0],2)} ${DOIP_GN[d[0]]||''}`;}
+  else if(ty===0x4002&&d.length>=3)m.detail=`node type ${d[0]} · max sockets ${d[1]} · open ${d[2]}`;
+  else if(ty===0x4004&&d.length>=1)m.detail=`power mode ${['not ready','ready','not supported'][d[0]]||hex(d[0],2)}`;
+  return m;}
+
+// フレームを一通り見て、プロトコルの種類・SOME/IP の一覧・DoIP の一覧を作る
+const EP=['Ethernet','ARP','IPv4','IPv6','UDP','TCP','SOME/IP','SOME/IP-SD','DoIP','PDU','ICMP'];
+const EP_ETH=0,EP_ARP=1,EP_IP4=2,EP_IP6=3,EP_UDP=4,EP_TCP=5,EP_SI=6,EP_SD=7,EP_DOIP=8,EP_PDU=9,EP_ICMP=10;
+class GA{constructor(A){this.A=A;this.a=new A(1024);this.n=0;}push(v){if(this.n>=this.a.length){const b=new this.A(this.a.length*2);b.set(this.a);this.a=b;}this.a[this.n++]=v;}get(){return this.a.subarray(0,this.n);}}
+function ethAnalyze(E,defs){
+  const pc=new Uint8Array(E.n),fr=new GA(Uint32Array),of=new GA(Uint32Array),ln=new GA(Uint32Array),kd=new GA(Uint8Array),dt=new GA(Float64Array),doip=[],tcp=new Map(),pend=new Map(),dpend=new Map();
+  const addMsg=(i,abs,len,k)=>{fr.push(i);of.push(abs);ln.push(len);kd.push(k);dt.push(NaN);};
+  const doipMsgs=(i,r,b,d,isTcp)=>{let p=0,n=0;const ip=r.ip,L=d.length;
+    while(p+8<=L){const v=d[p],iv=d[p+1];if((v^iv)!==0xFF)return{used:L,n,bad:true};const len=u32be(d,p+4);if(p+8+len>L)break;
+      const m=doipDecode({t:E.t[i],i,ch:E.ch[i],tx:E.dir[i]===1,src:ipS(ip),dst:ipD(ip),sp:(r.udp||r.tcp).sp,dp:(r.udp||r.tcp).dp,tcp:isTcp,ver:v,type:u16be(d,p+2),len,body:d.slice(p+8,p+8+len)});
+      if(m.uds){ // 応答時間: 同じ SID の直近の要求（テスターの SA = 応答の TA）から
+        if(m.kind==='Req'){let Lq=dpend.get(m.sid);if(!Lq)dpend.set(m.sid,Lq=[]);Lq.push({t0:m.t,sa:m.sa,ta:m.ta});if(Lq.length>32)Lq.shift();}
+        else if(m.kind==='Pos'||m.kind==='Neg'){const Lq=dpend.get(m.sid);let hit=-1;
+          if(Lq){for(let j=Lq.length-1;j>=0;j--)if(Lq[j].sa===m.ta&&Lq[j].ta===m.sa){hit=j;break;}if(hit<0)for(let j=Lq.length-1;j>=0;j--)if(Lq[j].sa===m.ta){hit=j;break;}}
+          if(hit>=0){m.dt=(m.t-Lq[hit].t0)*1000;if(m.kind==='Pos'||m.nrc!==0x78)Lq.splice(hit,1);}}}
+      doip.push(m);n++;p+=8+len;}
+    return{used:p,n};};
+  for(let i=0;i<E.n;i++){const b=E.bytes(i),r=ethParse(b);let c=EP_ETH;
+    if(r.arp)c=EP_ARP;else if(r.ip){c=r.ip.v===4?EP_IP4:EP_IP6;if(r.ip.proto===1||r.ip.proto===58)c=EP_ICMP;}
+    if(r.udp||r.tcp){const l=r.udp||r.tcp;c=r.udp?EP_UDP:EP_TCP;const d=b.subarray(r.pay,r.payEnd);
+      if(l.sp===13400||l.dp===13400){
+        if(r.udp){if(doipMsgs(i,r,b,d,false).n)c=EP_DOIP;}
+        else{ // TCP は流れごとにつなげてから DoIP を切り出す（順番どおりに届いた分だけ）
+          const k=ipS(r.ip)+':'+l.sp+'>'+ipD(r.ip)+':'+l.dp;let s=tcp.get(k);if(!s)tcp.set(k,s={next:null,buf:new Uint8Array(0)});
+          if(l.fl&2){s.next=(l.seq+1)>>>0;s.buf=new Uint8Array(0);}
+          if(d.length){let add=d;if(s.next!=null){const diff=(l.seq-s.next)|0;if(diff<0)add=-diff<d.length?d.subarray(-diff):new Uint8Array(0);else if(diff>0)s.buf=new Uint8Array(0);}
+            s.next=(l.seq+d.length)>>>0;if(add.length){const nb=new Uint8Array(s.buf.length+add.length);nb.set(s.buf);nb.set(add,s.buf.length);const res=doipMsgs(i,r,b,nb,true);s.buf=res.bad?new Uint8Array(0):nb.slice(res.used);}
+            c=EP_DOIP;}}}
+      else{let L=someipSplit(d),k=0;if(!L.length&&defs&&defs.size){L=soadSplit(d,defs);k=1;}
+        if(L.length){for(const [p,len] of L){addMsg(i,r.pay+p,len,k);
+            if(!k){const h=someipHdr(b,r.pay+p),key=h.id+'.'+h.cli+'.'+h.ses,mt=h.mt&~0x20;
+              if(mt===0x00)pend.set(key,E.t[i]);else if((mt===0x80||mt===0x81)&&pend.has(key)){dt.a[dt.n-1]=(E.t[i]-pend.get(key))*1000;pend.delete(key);}}}
+          const h0=someipHdr(b,r.pay+L[0][0]);c=k?EP_PDU:(h0.svc===0xFFFF&&h0.meth===0x8100?EP_SD:EP_SI);}}}
+    pc[i]=c;}
+  return{pc,si:{fr:fr.get(),off:of.get(),len:ln.get(),kind:kd.get(),dt:dt.get(),n:fr.n},doip};}
+
+// SOME/IP の中身を ARXML の定義で信号に分ける。def.kind 'pdu' = SoAd の I-PDU（ビット位置で配置）、'svc' = サービス定義（SOME/IP の直列化で並ぶ）
+function ethSignals(def,m,isPdu){
+  if(def.kind==='pdu'){let base=8;
+    if(!isPdu){const L=u32be(m,4);base=def.plen>0?(def.plen===L?8:16):(def.sigs.length&&Math.min(...def.sigs.map(s=>s.start))>=64?8:16);} // PDU に SOME/IP ヘッダーの後半8バイトが含まれるか
+    return decodeList(def.sigs,m.subarray(base),[]);}
+  const mt=m[14]&~0x20,args=(mt===0x80||mt===0x81)?def.resp:def.req,out=[];if(!args)return out;
+  let p=16;for(const a of args){p=deser(a.t,m,p,a.name,out,0);if(p<0)break;}
+  return out;}
+function deser(t,b,p,path,out,dep){
+  if(!t||dep>16)return -1;
+  if(t.c==='prim'){const nb=Math.max(1,Math.ceil(t.bits/8));if(p+nb>b.length)return -1;let raw;
+    if(t.enc==='f'){const dv=new DataView(b.buffer,b.byteOffset+p,nb);raw=nb===4?dv.getFloat32(0):nb===8?dv.getFloat64(0):NaN;}
+    else{if(nb<=6){raw=0;for(let k=0;k<nb;k++)raw=raw*256+b[p+k];if(t.enc==='s'&&raw>=2**(nb*8-1))raw-=2**(nb*8);}
+      else{let v=0n;for(let k=0;k<nb;k++)v=v*256n+BigInt(b[p+k]);if(t.enc==='s'&&v>=1n<<BigInt(nb*8-1))v-=1n<<BigInt(nb*8);raw=Number(v);}}
+    if(out){const c=t.cm||{factor:1,offset:0,vals:null,unit:''};
+      out.push({sig:{name:path,unit:c.unit||'',factor:c.factor,offset:c.offset,vals:c.vals,len:t.bits,vt:t.enc==='f'?(nb===8?2:1):0},raw,phys:raw*c.factor+c.offset,text:c.vals&&c.vals.get(raw)});}
+    return p+nb;}
+  if(t.c==='struct'){for(const e of t.el){p=deser(e.t,b,p,path+'.'+e.name,out,dep+1);if(p<0)return -1;}return p;}
+  if(t.c==='array'){let end=null;if(t.n<0){if(p+4>b.length)return -1;end=p+4+u32be(b,p);p+=4;if(end>b.length)return -1;}
+    for(let k=0;t.n<0?p<end:k<t.n;k++){const q=deser(t.el,b,p,`${path}[${k}]`,k<64?out:null,dep+1);if(q<0||q===p)return end!=null&&q===p?end:-1;p=q;}
+    return end!=null?end:p;}
+  if(t.c==='string'){if(p+4>b.length)return -1;const L=u32be(b,p);p+=4;if(p+L>b.length)return -1;let s=b.subarray(p,p+L);if(s[0]===0xEF&&s[1]===0xBB&&s[2]===0xBF)s=s.subarray(3);
+    const str=new TextDecoder().decode(s).replace(/\0+$/,'');if(out)out.push({sig:{name:path,unit:'',factor:1,offset:0,vals:null,len:0,vt:0,str:true},raw:str,phys:NaN,text:str});return p+L;}
+  return -1;}
 
 // ---------- DBC ----------
 function parseDBC(text,into){
@@ -677,12 +880,53 @@ function parseARXML(text){
     if(M.has(raw)){st.dup++;continue;}
     M.set(raw,{raw,name:name(fr)||name(ft),dlc:num(kid(fr,'FRAME-LENGTH'))||8,tx:'',sigs,cont:ctx.cont||null});st.frames++;
   }
-  return{buses:[...B].map(([name,map])=>({name,map})),st};
+  // Ethernet: SoAd の PDU（ヘッダーID → I-PDU の信号）と、SOME/IP のサービス定義（サービスID・メソッド/イベントID → データ型）
+  const EM=new Map(),est={pdus:0,svc:0,unk:0};
+  for(const h of all(doc,'HEADER-ID')){const pe=h.parentElement,pr=pe&&kid(pe,'PDU-TRIGGERING-REF'),hid=num(h);if(!pr||isNaN(hid))continue;
+    const pt=ref(pr),ip=pt&&ref(kid(pt,'I-PDU-REF'));if(!ip||EM.has(hid>>>0))continue;const sigs=[];loadPdu(ip,0,null,sigs,0,null);
+    EM.set(hid>>>0,{kind:'pdu',name:name(ip),sigs,plen:num(kid(ip,'LENGTH'))});est.pdus++;}
+  const dtm=new Map();for(const m of all(doc,'DATA-TYPE-MAP')){const a=ref(kid(m,'APPLICATION-DATA-TYPE-REF')),i=ref(kid(m,'IMPLEMENTATION-DATA-TYPE-REF'));if(a&&i)dtm.set(a,i);}
+  const pref=(e,n)=>{const p=kid(e,'SW-DATA-DEF-PROPS');if(!p)return null;const c=desc(p,'SW-DATA-DEF-PROPS-CONDITIONAL')||p;return kid(c,n);};
+  const byName=s=>{s=(s||'').slice((s||'').lastIndexOf('/')+1).toLowerCase();let m;
+    if(/bool/.test(s))return{bits:8,enc:'u'};if(/float64|double/.test(s))return{bits:64,enc:'f'};if(/float/.test(s))return{bits:32,enc:'f'};
+    if((m=/(u|s)?int(8|16|32|64)/.exec(s)))return{bits:+m[2],enc:m[1]==='u'?'u':'s'};return null;};
+  const prim=(bt,cm,nm)=>{let bits=num(desc(bt,'BASE-TYPE-SIZE')),enc=tx(desc(bt,'BASE-TYPE-ENCODING'))||'';
+    if(!bt||isNaN(bits)){const f=byName(nm||(bt&&name(bt)));if(!f){est.unk++;return{c:'unknown'};}return{c:'prim',bits:f.bits,enc:f.enc,cm:cm?compu(cm):null};}
+    return{c:'prim',bits,enc:enc==='2C'||enc==='1C'||enc==='SM'?'s':enc==='IEEE754'?'f':'u',cm:cm?compu(cm):null};};
+  const TD=new Map();
+  const tdOf=(e,dep=0,cmo=null)=>{if(!e||dep>16)return{c:'unknown'};if(!cmo&&TD.has(e))return TD.get(e);
+    let t={c:'unknown'};const ln=e.localName,cat=tx(kid(e,'CATEGORY'))||'';
+    if(/^APPLICATION-/.test(ln)){const im=dtm.get(e),cr=pref(e,'COMPU-METHOD-REF'),cm=cr&&ref(cr);if(im)t=tdOf(im,dep+1,ln==='APPLICATION-PRIMITIVE-DATA-TYPE'?cm:null);}
+    else{const br=pref(e,'BASE-TYPE-REF'),cr=pref(e,'COMPU-METHOD-REF'),cm=cmo||(cr&&ref(cr));
+      if(cat==='STRUCTURE'){const se=kid(e,'SUB-ELEMENTS');t={c:'struct',el:se?[...se.children].map(x=>({name:name(x),t:tdOf(x,dep+1)})):[]};}
+      else if(cat==='ARRAY'||cat==='VECTOR'){const se=kid(e,'SUB-ELEMENTS'),x=se&&se.children[0];
+        if(x){const n=num(kid(x,'ARRAY-SIZE')),sem=tx(kid(x,'ARRAY-SIZE-SEMANTICS'));t={c:'array',n:cat==='VECTOR'||sem==='VARIABLE-SIZE'||isNaN(n)?-1:n,el:tdOf(x,dep+1)};}
+        else{const ta=desc(e,'TEMPLATE-TYPE-REF'),n=num(kid(e,'ARRAY-SIZE'));t={c:'array',n:cat==='VECTOR'||isNaN(n)?-1:n,el:tdOf(ta&&ref(ta),dep+1)};}}
+      else if(cat==='STRING')t={c:'string'};
+      else if(cat==='TYPE_REFERENCE'){const r=pref(e,'IMPLEMENTATION-DATA-TYPE-REF');t=r&&ref(r)?tdOf(ref(r),dep+1,cm):prim(null,cm,tx(r));}
+      else if(br)t=prim(ref(br),cm,tx(br));
+      else{const r=kid(e,'TYPE-REFERENCE-REF')||pref(e,'IMPLEMENTATION-DATA-TYPE-REF');if(r)t=ref(r)?tdOf(ref(r),dep+1,cm):prim(null,cm,tx(r));}}
+    if(!cmo)TD.set(e,t);return t;};
+  const addSvc=(id,d)=>{id=id>>>0;if(!EM.has(id)){EM.set(id,d);est.svc++;}};
+  for(const dp of all(doc,'SOMEIP-SERVICE-INTERFACE-DEPLOYMENT')){const sid=num(kid(dp,'SERVICE-INTERFACE-ID'));if(isNaN(sid))continue;
+    const si=ref(kid(dp,'SERVICE-INTERFACE-REF')),sn=(si&&name(si))||name(dp);
+    const ev=(eid,nm,t)=>{if(isNaN(eid))return;addSvc(sid*65536+(eid|0x8000),{kind:'svc',name:`${sn}.${nm}`,req:[{name:nm,t}],resp:null});}; // イベントIDは最上位ビットを立てて送られる
+    for(const e of all(dp,'SOMEIP-EVENT-DEPLOYMENT')){const v=ref(kid(e,'EVENT-REF'));ev(num(kid(e,'EVENT-ID')),(v&&name(v))||name(e),tdOf(v&&ref(kid(v,'TYPE-TREF'))));}
+    for(const m of all(dp,'SOMEIP-METHOD-DEPLOYMENT')){const op=ref(kid(m,'METHOD-REF')),mid=num(kid(m,'METHOD-ID'));if(isNaN(mid))continue;
+      const args=op?all(op,'ARGUMENT-DATA-PROTOTYPE').map(a=>({name:name(a),dir:tx(kid(a,'DIRECTION'))||'IN',t:tdOf(ref(kid(a,'TYPE-TREF')))})):[];
+      addSvc(sid*65536+mid,{kind:'svc',name:`${sn}.${(op&&name(op))||name(m)}`,req:args.filter(a=>a.dir!=='OUT'),resp:args.filter(a=>a.dir!=='IN')});}
+    for(const f of all(dp,'SOMEIP-FIELD-DEPLOYMENT')){const fl=ref(kid(f,'FIELD-REF')),fn=(fl&&name(fl))||name(f),t=tdOf(fl&&ref(kid(fl,'TYPE-TREF')));
+      const g=desc(kid(f,'GET'),'METHOD-ID'),s=desc(kid(f,'SET'),'METHOD-ID'),n=desc(kid(f,'NOTIFIER'),'EVENT-ID');
+      if(g)addSvc(sid*65536+num(g),{kind:'svc',name:`${sn}.${fn}.get`,req:[],resp:[{name:fn,t}]});
+      if(s)addSvc(sid*65536+num(s),{kind:'svc',name:`${sn}.${fn}.set`,req:[{name:fn,t}],resp:[{name:fn,t}]});
+      if(n)ev(num(n),fn,t);}}
+  st.eth=est;
+  return{buses:[...B].map(([name,map])=>({name,map})),st,eth:EM};
 }
 async function readText(f){const b=new Uint8Array(await f.arrayBuffer());
   try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(e){return new TextDecoder('shift_jis').decode(b);}}
 
-if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx};
+if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx,EthStore,ethParse,ethAnalyze,ethSignals,someipHdr,someipSplit,sdSummary,doipDecode,EP,mtName,ipS,ipD,macS};
 
 </script>
 <script>
@@ -841,13 +1085,15 @@ const gVis=()=>G.ser.filter(s=>!s.hid);
 function isDig(sig,v){if(sig.len===1)return true;if(!sig.vals||!sig.vals.size)return false;const u=new Set();for(let i=0;i<v.length;i++){u.add(v[i]);if(u.size>64)return false;}return true;}
 const CA='#ff7a1a',CB='#d6336c';
 function fillGraphSel(){
-  const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('');fillSig();
+  const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('')+ethGraphOpts();fillSig();
 }
 const sigLbl=s=>(s.pdu?s.pdu+' › ':'')+s.name; // Container PDU の信号は PDU 名を前に付ける
-function fillSig(){const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(sigLbl(s))}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
+function fillSig(){const ev=$('#gMsg').value;if(ev.startsWith('e:')){$('#gSig').innerHTML=ethSigNames(+ev.slice(2)).map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join('');togC();return;}
+  const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(sigLbl(s))}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
 function togC(){$('#gCustom').hidden=$('#gSig').value!=='c';}
 $('#gMsg').onchange=fillSig;$('#gSig').onchange=togC;
-$('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
+$('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const ev=$('#gMsg').value;if(ev.startsWith('e:')){const id=+ev.slice(2),s=ethSigNames(id)[+$('#gSig').value];if(s)addEthSeries(id,s.name);return;}
+  const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
   if(v!=='c'){const s=D.sigs[+v];addSeries(k,s,`${D.name}.${s.pdu?s.pdu+'.':''}${s.name}`);}
   else{const st=+$('#cStart').value,ln=+$('#cLen').value;const lbl=$('#cName').value.trim()||`${fmtId(rawId(k%4294967296),rawExt(k%4294967296))} [${st}|${ln}]`;const um=/\[(.*)\]$/.exec(lbl);
     addSeries(k,{name:lbl,start:st,len:ln,intel:$('#cOrd').value==='1',signed:$('#cSgn').value==='1',factor:+$('#cFac').value||1,offset:+$('#cOff').value||0,unit:um?um[1]:'',vt:0,vals:null},lbl);}};
@@ -890,21 +1136,21 @@ $('#gLane').onclick=e=>{const b=e.target.closest('button');if(b)setLane(+b.datas
 function gLayout(avail){const vis=gVis(),nd=vis.filter(s=>s.dig).length,nn=vis.length-nd,DH=G.lane>=64?34:30;
   let LH=G.lane||36;if(nn){const fill=Math.floor((avail-nd*DH)/nn);LH=Math.max(LH,fill);}
   let y=0;const rows=vis.map(s=>{const h=s.dig?DH:LH,r={s,y0:y,h};y+=h;return r;});return{rows,H:y,LH};}
-function fitAll(){if(!S||!S.n)return;G.v0=S.t[0];G.v1=S.t[S.n-1];if(G.v1<=G.v0)G.v1=G.v0+1;}
+function fitAll(){if(!S||!S.nAll)return;G.v0=S.t0;G.v1=S.t1;if(G.v1<=G.v0)G.v1=G.v0+1;}
 const bs=(a,x)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m]<x)lo=m+1;else hi=m;}return lo;};
 function nice(r,n){const s=r/n,p=10**Math.floor(Math.log10(s)),f=s/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
 const tDec=w=>Math.max(0,Math.min(9,Math.ceil(-Math.log10(w))+3)); // 幅に応じた時刻の小数桁
 const fmtDur=w=>w>=1?w.toFixed(3)+' s':w>=1e-3?(w*1e3).toPrecision(4)+' ms':(w*1e6).toPrecision(4)+' µs';
 function gcols(){const pr=$('#probe'),g=v=>{pr.style.color=`var(${v})`;return getComputedStyle(pr).color};return{ink:g('--ink'),mu:g('--mu'),ln:g('--ln'),pn:g('--pn')};}
 function canv(cv,W,H){const dpr=devicePixelRatio||1;cv.style.width=W+'px';cv.style.height=H+'px';cv.width=W*dpr;cv.height=H*dpr;const c=cv.getContext('2d');c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);return c;}
-function clampView(){if(!S||!S.n)return;const f0=S.t[0],f1=S.t[S.n-1],w=G.v1-G.v0;if(w>=f1-f0){G.v0=f0;G.v1=f0+w;return;} /* 全体より広いときはログ先頭から */if(G.v0<f0){G.v0=f0;G.v1=f0+w;}if(G.v1>f1){G.v1=f1;G.v0=f1-w;}}
+function clampView(){if(!S||!S.nAll)return;const f0=S.t0,f1=S.t1,w=G.v1-G.v0;if(w>=f1-f0){G.v0=f0;G.v1=f0+w;return;} /* 全体より広いときはログ先頭から */if(G.v0<f0){G.v0=f0;G.v1=f0+w;}if(G.v1>f1){G.v1=f1;G.v0=f1-w;}}
 function setView(a,b,clamp){if(!(b>a))return;G.v0=a;G.v1=b;if(clamp)clampView();drawG();}
 function drawG(){
   const wrap=$('#gwrap'),cv=$('#gc'),W=wrap.clientWidth,vis=gVis(),n=vis.length,lay=gLayout(wrap.clientHeight),H=n?lay.H:Math.max(40,wrap.clientHeight-4);
   const c=canv(cv,W,H),col=gcols(),{ink,mu,ln}=col;c.font='12px Inter,sans-serif';
   const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH:lay.LH,H,W};
-  $('#grange').hidden=!S||!S.n;
-  if(S&&S.n){updRange();drawOv(col);drawAx(col);}
+  $('#grange').hidden=!S||!S.nAll;
+  if(S&&S.nAll){updRange();drawOv(col);drawAx(col);}
   if(!n){renderGStat();c.fillStyle=mu;c.fillText(G.ser.length?$t('すべての信号が非表示です（左の一覧のチェックで表示）','All signals are hidden (tick them in the list on the left)'):S?$t('左のパネルから信号を追加してください（トレース詳細の「グラフ」ボタンでも追加できます）','Add signals from the left panel (or with the "Graph" button in the trace details)'):$t('ログを読み込むと信号をグラフ表示できます','Load a log to plot signals'),16,30);return;}
   const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110));c.strokeStyle=ln;c.lineWidth=1;
   for(let k=Math.ceil(G.v0/step);k*step<=G.v1;k++){const x=Math.round(X(k*step))+.5;c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
@@ -984,7 +1230,7 @@ function renderGStat(){const el=$('#gstat'),sy=el.scrollTop,on=!!(S&&gVis().leng
 }
 /* 範囲バー */
 const rangeEditing=()=>{const a=document.activeElement;return a===$('#gT0')||a===$('#gT1');};
-function updRange(){const f0=S.t[0],f1=S.t[S.n-1],w=G.v1-G.v0,d=tDec(w);
+function updRange(){const f0=S.t0,f1=S.t1,w=G.v1-G.v0,d=tDec(w);
   if(!rangeEditing()){$('#gT0').value=G.v0.toFixed(d);$('#gT1').value=G.v1.toFixed(d);} /* 入力中は書き換えない */
   const pc=(f1>f0?w/(f1-f0)*100:100).toFixed(1);$('#gWid').textContent=$t(`幅 ${fmtDur(w)}（全体の ${pc}%）`,`Width ${fmtDur(w)} (${pc}% of the log)`);}
 /* 時間軸（スクロールしても上に固定） */
@@ -1007,7 +1253,7 @@ function drawAx(col){
 }
 /* 全体バー */
 function drawOv(col){
-  const {W,L,R}=G.geo,H=30,c=canv($('#gov'),W,H),f0=S.t[0],f1=Math.max(S.t[S.n-1],f0+1e-9),XF=t=>L+(t-f0)/(f1-f0)*(R-L);
+  const {W,L,R}=G.geo,H=30,c=canv($('#gov'),W,H),f0=S.t0,f1=Math.max(S.t1,f0+1e-9),XF=t=>L+(t-f0)/(f1-f0)*(R-L);
   G.ovgeo={L,R,f0,f1};
   c.fillStyle=col.ln;c.fillRect(L,3,R-L,H-6);c.fillStyle=col.mu;c.font='11.5px Inter,sans-serif';c.fillText($t('全体','All'),8,19);
   const s=gVis()[0],N=Math.max(1,Math.round(R-L));
@@ -1049,10 +1295,10 @@ gov.addEventListener('pointermove',e=>{if(!G.ovgeo)return;if(!G.ovDrag){gov.styl
 for(const ev of ['pointerup','pointercancel'])gov.addEventListener(ev,()=>{G.ovDrag=null;gov.style.cursor='grab';});
 for(const id of ['#gT0','#gT1']){$(id).addEventListener('keydown',e=>{if(e.key!=='Enter')return;const a=parseFloat($('#gT0').value),b=parseFloat($('#gT1').value);
     if(isNaN(a)||isNaN(b)){toast($t('開始と終了の時刻を数値で入力してください','Enter the start and end times as numbers'));return;}if(b<=a){toast($t('終了は開始より後の時刻にしてください','The end time must be later than the start time'));return;}e.target.blur();setView(a,b,false);});
-  $(id).addEventListener('blur',()=>setTimeout(()=>{if(S&&S.n&&!rangeEditing())updRange();},0));} // 開始・終了の両方から離れたら表示に戻す
+  $(id).addEventListener('blur',()=>setTimeout(()=>{if(S&&S.nAll&&!rangeEditing())updRange();},0));} // 開始・終了の両方から離れたら表示に戻す
 const pan=k=>{if(!S)return;const w=G.v1-G.v0;setView(G.v0+k*w,G.v1+k*w,true);},zoomC=k=>{if(!S)return;const m=(G.v0+G.v1)/2,w=(G.v1-G.v0)*k;setView(m-w/2,m+w/2,true);};
 $('#gPrev').onclick=()=>pan(-.5);$('#gNext').onclick=()=>pan(.5);$('#gZin').onclick=()=>zoomC(.5);$('#gZout').onclick=()=>zoomC(2);
-$('.gpre').onclick=e=>{const b=e.target.closest('button');if(!b||!S||!S.n)return;if(b.dataset.w==='all'){fitAll();drawG();return;}
+$('.gpre').onclick=e=>{const b=e.target.closest('button');if(!b||!S||!S.nAll)return;if(b.dataset.w==='all'){fitAll();drawG();return;}
   const w=+b.dataset.w,m=G.cur!=null?G.cur:(G.v0+G.v1)/2;setView(m-w/2,m+w/2,true);};$('#gToTrace').onclick=()=>{if(G.cur!=null)jumpTime(G.cur);else toast($t('グラフ上をクリックして時刻を選んでください','Click on the graph to pick a time'));};
 $('#gCurB').onclick=()=>{if(!S||!G.ser.length){toast($t('先に信号をグラフに追加してください','Add a signal to the graph first'));return;}const w=G.v1-G.v0;
   if(G.cur==null||G.cur<G.v0||G.cur>G.v1){G.cur=G.v0+w/3;$('#fJump').value=G.cur.toFixed(6);G.cur2=G.v0+w*2/3;}else{G.cur2=G.cur+w/4<=G.v1?G.cur+w/4:G.cur-w/4;}drawG();};
@@ -1071,51 +1317,169 @@ function filtDiag(){const k=$('#dKind').value,q=$('#dSvc').value.trim().toLowerC
 $('#dRun').onclick=runDiag;$('#dFc').onchange=runDiag;$('#dIds').addEventListener('keydown',e=>{if(e.key==='Enter')runDiag();});
 $('#dKind').onchange=filtDiag;$('#dSvc').addEventListener('input',filtDiag);
 
+/* ---------- Ethernet (frames / SOME/IP / DoIP) ---------- */
+let EA=null,EDEFS=new Map(),XM='f',xview=new Uint32Array(0),sview=new Uint32Array(0),dxview=[],xSel=-1;
+const EM_={f:'#xF',s:'#xS',d:'#xD'};
+function ethDefs(){const m=new Map();for(const d of DBS)if(d.eth)for(const [k,v] of d.eth)if(!m.has(k))m.set(k,v);return m;} // 上にあるDBが優先
+function runEth(){const E=S&&S.eth;EDEFS=ethDefs();if(!E||!E.n){EA=null;$('#nEth').textContent='';return;}
+  EA=ethAnalyze(E,EDEFS);const first=new Int32Array(E.n).fill(-1);for(let k=EA.si.n-1;k>=0;k--)first[EA.si.fr[k]]=k;EA.first=first;
+  EA.dfr=new Map();for(const m of EA.doip){let L=EA.dfr.get(m.i);if(!L)EA.dfr.set(m.i,L=[]);L.push(m);}
+  EA.sigCache=new Map();$('#nEth').textContent=E.n.toLocaleString();}
+const ethE=()=>S&&S.eth;
+const ethDir=i=>ethE().dir[i]?'Tx':'Rx';
+const ethAddr=(r,src)=>{if(r.ip){const a=src?ipS(r.ip):ipD(r.ip),l=r.udp||r.tcp,p=l?(src?l.sp:l.dp):null;return p!=null?(r.ip.v===6?`[${a}]:${p}`:`${a}:${p}`):a;}if(r.arp)return ip4S(src?r.arp.spa:r.arp.tpa);return r.src?macS(src?r.src:r.dst):'';};
+// SOME/IP・SoAd PDU のメッセージ k の中身
+function siAt(k){const E=ethE(),i=EA.si.fr[k],b=E.bytes(i),m=b.subarray(EA.si.off[k],EA.si.off[k]+EA.si.len[k]),pdu=EA.si.kind[k]===1;
+  const id=u32be(m,0),h=pdu?null:someipHdr(m,0);return{i,b,m,pdu,id,h,def:EDEFS.get(id)||null,sd:!pdu&&h.svc===0xFFFF&&h.meth===0x8100};}
+const siSig=x=>x.def&&!x.sd?ethSignals(x.def,x.m,x.pdu):[];
+const sigTxt=s=>s.sig.str?`"${s.text}"`:`${fmtNum(s.phys)}${s.sig.unit?' '+s.sig.unit:''}${s.text?` (${s.text})`:''}`;
+const siIdS=x=>x.pdu?`PDU 0x${hex(x.id,8)}`:`${hex(x.h.svc,4)}.${hex(x.h.meth,4)}`;
+const siType=x=>x.pdu?'PDU':x.sd?'SD':mtName(x.h.mt)+(x.h.rc?` · ${SOMEIP_RC[x.h.rc]||'rc 0x'+hex(x.h.rc,2)}`:'');
+const siCls=x=>x.pdu||x.sd?'':(x.h.mt&~0x20)===0x81||x.h.rc?'k-Neg':(x.h.mt&~0x20)===0x80?'k-Pos':(x.h.mt&~0x20)<0x02?'k-Req':'';
+const tcpFl=f=>[[2,'SYN'],[16,'ACK'],[1,'FIN'],[4,'RST'],[8,'PSH']].filter(([v])=>f&v).map(x=>x[1]).join(',');
+function ethInfo(i,r){const c=EA.pc[i];
+  if(r.arp)return r.arp.op===1?$t(`${ip4S(r.arp.tpa)} はどこ？ ${ip4S(r.arp.spa)} より`,`Who has ${ip4S(r.arp.tpa)}? Tell ${ip4S(r.arp.spa)}`):`${ip4S(r.arp.spa)} is at ${macS(r.arp.sha)}`;
+  if(c===EP_ICMP){const b=ethE().bytes(i),q=r.l3+(r.ip.v===4?(b[r.l3]&15)*4:40),ty=b[q];return`ICMP ${({0:'Echo reply',8:'Echo request',3:'Destination unreachable',11:'Time exceeded',128:'Echo request',129:'Echo reply'})[ty]||'type '+ty}`;}
+  if(r.ip&&r.ip.frag&&!r.udp&&!r.tcp)return $t(`IP フラグメント (オフセット ${r.ip.fo})`,`IP fragment (offset ${r.ip.fo})`);
+  if(c===EP_SI||c===EP_SD||c===EP_PDU){const L=[];for(let k=EA.first[i];k>=0&&k<EA.si.n&&EA.si.fr[k]===i;k++){const x=siAt(k);
+      L.push(x.sd?'SD '+sdSummary(x.m,0,x.h.len).join(', '):`${siIdS(x)} ${x.pdu?'':mtName(x.h.mt)+' '}${x.def?x.def.name:''}`.trim());}
+    return L.join(' | ');}
+  if(c===EP_DOIP){const L=EA.dfr.get(i);if(L)return L.map(m=>`${m.svc}${m.detail?' '+m.detail:''}`).join(' | ');}
+  if(r.tcp)return`${r.tcp.sp} → ${r.tcp.dp} [${tcpFl(r.tcp.fl)}] Seq=${r.tcp.seq} Ack=${r.tcp.ack} Len=${Math.max(0,r.payEnd-r.pay)}`;
+  if(r.udp)return`${r.udp.sp} → ${r.udp.dp} Len=${Math.max(0,r.payEnd-r.pay)}`;
+  if(r.ip)return`IP proto ${r.ip.proto}`;return`EtherType 0x${hex(r.et,4)}`;}
+const XF=new VT($('#xF'),[{h:'#',w:'60px',c:'r dim'},{h:()=>$t('時刻[s]','Time [s]'),w:'96px',c:'r'},{h:'Ch',w:'34px',c:'c'},{h:()=>$t('方向','Dir'),w:'40px',c:'c'},{h:()=>$t('送信元','Source'),w:'minmax(90px,170px)'},{h:()=>$t('宛先','Destination'),w:'minmax(90px,170px)'},{h:()=>$t('プロトコル','Protocol'),w:'86px'},{h:()=>$t('長','Len'),w:'48px',c:'r'},{h:()=>$t('内容','Info'),w:'minmax(200px,1fr)'}],
+  r=>{const E=ethE(),i=xview[r],b=E.bytes(i),p=ethParse(b);return[i+1,E.t[i].toFixed(6),E.ch[i],ethDir(i),esc(ethAddr(p,1)),esc(ethAddr(p,0)),`<span class="ep">${EP[EA.pc[i]]}${p.vlan.length?' <span class="dim">VLAN '+p.vlan.map(v=>v.id).join('/')+'</span>':''}</span>`,E.len[i],esc(ethInfo(i,p))];},
+  {empty:()=>S?$t('Ethernet フレームはありません','No Ethernet frames'):$t('ログ未読込','No log loaded'),cls:r=>ethE().dir[xview[r]]?'tx':'',onSel:r=>{xSel=xview[r];showEth(xSel);}});
+const XS=new VT($('#xS'),[{h:()=>$t('時刻[s]','Time [s]'),w:'96px',c:'r'},{h:'Ch',w:'34px',c:'c'},{h:()=>$t('方向','Dir'),w:'40px',c:'c'},{h:()=>$t('サービス.メソッド','Service.Method'),w:'138px'},{h:()=>$t('名前','Name'),w:'minmax(90px,200px)'},{h:()=>$t('種類','Type'),w:'minmax(90px,150px)'},{h:()=>$t('Client.Session','Client.Session'),w:'104px'},{h:()=>$t('長','Len'),w:'48px',c:'r'},{h:()=>$t('応答ms','Resp ms'),w:'66px',c:'r'},{h:()=>$t('値','Values'),w:'minmax(160px,1fr)'}],
+  r=>{const k=sview[r],x=siAt(k),E=ethE(),c=siCls(x);let v='';
+    if(x.sd)v=sdSummary(x.m,0,x.h.len).join(', ');else if(x.def){const L=siSig(x);v=L.slice(0,6).map(s=>`${s.sig.name.slice(s.sig.name.lastIndexOf('.')+1)}=${sigTxt(s)}`).join(', ')+(L.length>6?' …':'');}
+    else if(!x.def)v=`<span class="dim">${$t('定義なし','no definition')} · ${hx(x.m.subarray(x.pdu?8:16,(x.pdu?8:16)+16))}${x.m.length>(x.pdu?24:32)?' …':''}</span>`;
+    return[E.t[x.i].toFixed(6),E.ch[x.i],ethDir(x.i),`<span class="${c}">${siIdS(x)}</span>`,esc(x.sd?'SOME/IP-SD':x.def?x.def.name:''),`<span class="${c}">${esc(siType(x))}</span>`,x.pdu?'':`${hex(x.h.cli,4)}.${hex(x.h.ses,4)}`,x.m.length,isNaN(EA.si.dt[k])?'':EA.si.dt[k].toFixed(2),x.sd||!x.def?v:esc(v)];},
+  {empty:()=>$t('SOME/IP メッセージはありません','No SOME/IP messages'),cls:r=>{const x=siAt(sview[r]);return siCls(x)==='k-Neg'?'er':ethE().dir[x.i]?'tx':'';},onSel:r=>{const k=sview[r];xSel=EA.si.fr[k];showEth(xSel,k);}});
+const XD=new VT($('#xD'),[{h:()=>$t('時刻[s]','Time [s]'),w:'96px',c:'r'},{h:'Ch',w:'34px',c:'c'},{h:()=>$t('方向','Dir'),w:'40px',c:'c'},{h:'SA → TA',w:'104px'},{h:()=>$t('種別','Type'),w:'52px'},{h:()=>$t('サービス','Service'),w:'minmax(120px,240px)'},{h:()=>$t('内容','Details'),w:'minmax(200px,1fr)'},{h:()=>$t('長','Len'),w:'48px',c:'r'},{h:()=>$t('応答ms','Resp ms'),w:'66px',c:'r'}],
+  r=>{const m=dxview[r],a=v=>v!=null?hex(v,4):'—';return[m.t.toFixed(6),m.ch,m.tx?'Tx':'Rx',`${a(m.sa)} → ${a(m.ta)}`,`<span class="k-${m.kind}">${m.kind}</span>`,`<span class="k-${m.kind}">${m.uds&&m.sid!=null?hex(m.sid,2)+' ':''}${esc(m.svc)}</span>`,esc(m.detail),m.len,m.dt!=null?m.dt.toFixed(1):''];},
+  {empty:()=>$t('DoIP メッセージはありません','No DoIP messages'),cls:r=>{const m=dxview[r];return m.kind==='Neg'||m.kind==='Nack'?'er':m.tx?'tx':'';},onSel:r=>{const m=dxview[r];xSel=m.i;showDoip(m);}});
+const xvt=()=>({f:XF,s:XS,d:XD})[XM];
+function setXM(m){XM=m;for(const b of $('#eMode').children)b.classList.toggle('on',b.dataset.m===m);for(const k in EM_)$(EM_[k]).hidden=k!==m;
+  document.querySelectorAll('#t-eth .xo').forEach(el=>el.hidden=!el.classList.contains('x'+m));
+  filtEth();if(xvt().sel<0)$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;}
+function filtEth(keep){const E=ethE(),ch=$('#xCh').value,q=$('#xQ').value.trim().toLowerCase(),chN=ch===''?-1:+ch;
+  if(!E||!EA){xview=new Uint32Array(0);sview=new Uint32Array(0);dxview=[];}
+  else if(XM==='f'){const pr=$('#xProto').value,P=pr===''?-1:+pr,idx=new Uint32Array(E.n);let n=0;
+    for(let i=0;i<E.n;i++){if(chN>=0&&E.ch[i]!==chN)continue;const c=EA.pc[i];
+      if(P>=0&&c!==P){ // 上の層で分類したフレームも、下の層（IPv4/IPv6・UDP/TCP）の指定で拾う
+        if(!(P===EP_IP4||P===EP_IP6||P===EP_UDP||P===EP_TCP)||c===EP_ARP||c===EP_ETH)continue;const r=ethParse(E.bytes(i));
+        if(!(P===EP_UDP?r.udp:P===EP_TCP?r.tcp:r.ip&&r.ip.v===(P===EP_IP4?4:6)))continue;}
+      if(q){const r=ethParse(E.bytes(i));if(!(ethAddr(r,1)+' '+ethAddr(r,0)+' '+(r.src?macS(r.src)+' '+macS(r.dst):'')+' '+EP[c]+' '+ethInfo(i,r)).toLowerCase().includes(q))continue;}
+      idx[n++]=i;}
+    xview=idx.subarray(0,n);}
+  else if(XM==='s'){const ty=$('#xMt').value,idx=new Uint32Array(EA.si.n);let n=0;
+    for(let k=0;k<EA.si.n;k++){const i=EA.si.fr[k];if(chN>=0&&E.ch[i]!==chN)continue;
+      if(ty||q){const x=siAt(k),mt=x.h?x.h.mt&~0x20:-1;
+        if(ty==='req'&&!(mt===0x00||mt===0x01)||ty==='resp'&&mt!==0x80||ty==='err'&&!(mt===0x81||(x.h&&x.h.rc))||ty==='ntf'&&!(mt===0x02&&!x.sd)||ty==='sd'&&!x.sd||ty==='pdu'&&!x.pdu)continue;
+        if(q){const r=ethParse(x.b),s=`${siIdS(x)} ${hex(x.id,8)} ${x.def?x.def.name:''} ${siType(x)} ${ethAddr(r,1)} ${ethAddr(r,0)}`.toLowerCase();if(!s.includes(q)&&!s.replace(/\./g,'').includes(q.replace(/^0x/,'')))continue;}}
+      idx[n++]=k;}
+    sview=idx.subarray(0,n);}
+  else{const dk=$('#xDk').value;dxview=EA.doip.filter(m=>(chN<0||m.ch===chN)&&(!dk||m.kind===dk||(dk==='Neg'&&m.kind==='Nack')||(dk==='Ctl'&&(m.kind==='Ack'||m.kind==='Ctl')))&&(!q||(m.uds&&m.sid!=null&&hex(m.sid,2).toLowerCase()===q)||`${m.svc} ${m.detail} ${m.src} ${m.dst} ${m.sa!=null?hex(m.sa,4):''} ${m.ta!=null?hex(m.ta,4):''}`.toLowerCase().includes(q)));}
+  const n=XM==='f'?xview.length:XM==='s'?sview.length:dxview.length;xvt().setN(n,keep);showXCount();}
+function showXCount(){const E=ethE();if(!E||!EA){$('#xCount').textContent='';return;}
+  const n=XM==='f'?xview.length:XM==='s'?sview.length:dxview.length,all=XM==='f'?E.n:XM==='s'?EA.si.n:EA.doip.length;
+  $('#xCount').textContent=XM==='d'?$t(`${n} / ${all} 件 (否定応答 ${EA.doip.filter(m=>m.kind==='Neg').length})`,`${n} / ${all} entries (${EA.doip.filter(m=>m.kind==='Neg').length} negative)`):$t(`${n.toLocaleString()} / ${all.toLocaleString()} 件`,`${n.toLocaleString()} / ${all.toLocaleString()} entries`);}
+// 詳細: 層ごとの内容、SOME/IP（信号）、DoIP、16進ダンプ
+function hexDump(b,hl){let h='';for(let o=0;o<b.length;o+=8){const s=b.subarray(o,o+8);h+=`<span class="dim">${hex(o,4)}</span>  ${Array.from(s,(v,j)=>{const t=hex(v,2);return hl&&o+j>=hl[0]&&o+j<hl[1]?`<b>${t}</b>`:t;}).join(' ').padEnd(23)}  <span class="dim">${esc(Array.from(s,c=>c>=32&&c<127?String.fromCharCode(c):'.').join(''))}</span>\n`;}return`<pre class="hexd">${h}</pre>`;}
+function siBlock(k,focus){const x=siAt(k),h=x.h;let o=`<div class="xmsg${focus?' on':''}"><h3 class="mono">${x.sd?'SOME/IP-SD':x.pdu?'SoAd PDU':'SOME/IP'} ${siIdS(x)} ${x.def?esc(x.def.name):''}</h3>`;
+  if(x.pdu)o+=`<div class="hint mono">${$t('ヘッダーID','Header ID')} 0x${hex(x.id,8)} · ${$t('長さ','length')} ${x.m.length-8} B</div>`;
+  else o+=`<div class="hint mono">Service 0x${hex(h.svc,4)} · ${h.meth&0x8000?'Event':'Method'} 0x${hex(h.meth,4)} · Length ${h.len} · Client 0x${hex(h.cli,4)} · Session 0x${hex(h.ses,4)} · Proto v${h.pv} · Iface v${h.iv} · ${esc(mtName(h.mt))} · ${esc(SOMEIP_RC[h.rc]||'0x'+hex(h.rc,2))}${isNaN(EA.si.dt[k])?'':` · ${$t('応答','resp')} ${EA.si.dt[k].toFixed(2)} ms`}</div>`;
+  if(x.sd){const L=sdSummary(x.m,0,h.len);o+=L.length?`<ul class="mono sdl">${L.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'';}
+  else if(x.def){const L=siSig(x);o+=L.length?`<table><tr><th>${$t('信号','Signal')}</th><th>${$t('物理値','Physical')}</th><th>raw</th><th></th></tr>${L.map((s,j)=>`<tr><td>${esc(s.sig.name)}</td><td>${esc(sigTxt(s))}</td><td class="dim">${s.sig.str?'':typeof s.raw==='number'?s.raw:String(s.raw)}</td><td>${s.sig.str?'':`<button class="sm" data-eg="${k}:${j}">${$t('グラフ','Graph')}</button>`}</td></tr>`).join('')}</table>`:`<p class="hint">${$t('この方向のメッセージには値がありません（または中身が定義と合いません）。','This message carries no values in this direction (or its content does not match the definition).')}</p>`;}
+  else o+=`<p class="hint">${$t('定義なし。SOME/IP のサービス定義や SoAd の PDU を含む ARXML を「DB管理」で読み込むと信号をデコードできます。','No definition. Load an ARXML with the SOME/IP service definitions or SoAd PDUs in "DB manager" to decode the signals.')}</p>`;
+  return o+'</div>';}
+function showEth(i,focusK){const E=ethE(),b=E.bytes(i),r=ethParse(b),d=$('#xdet');let h=`<div class="det"><h2>${EP[EA.pc[i]]} <span class="dim mono" style="font-size:13px">#${i+1}</span></h2><div class="hint mono">t=${E.t[i].toFixed(6)} s · Ch${E.ch[i]} · ${ethDir(i)} · ${E.len[i]} B</div><table>`;
+  const row=(k,v)=>`<tr><th>${k}</th><td>${v}</td></tr>`;
+  if(r.src)h+=row('Ethernet',`${macS(r.src)} → ${macS(r.dst)} · EtherType 0x${hex(r.et,4)}`+r.vlan.map(v=>` · VLAN ${v.id} (PCP ${v.pcp})`).join(''));
+  if(r.arp)h+=row('ARP',`${r.arp.op===1?'Request':'Reply'} · ${macS(r.arp.sha)} ${ip4S(r.arp.spa)} → ${macS(r.arp.tha)} ${ip4S(r.arp.tpa)}`);
+  if(r.ip)h+=row('IPv'+r.ip.v,`${esc(ipS(r.ip))} → ${esc(ipD(r.ip))} · proto ${r.ip.proto} · TTL ${r.ip.ttl} · ${r.ip.len} B${r.ip.v===4?' · ID 0x'+hex(r.ip.id,4):''}${r.ip.frag?` · ${$t('フラグメント','fragment')} ${r.ip.fo}${r.ip.mf?' MF':''}`:''}`);
+  if(r.udp)h+=row('UDP',`${r.udp.sp} → ${r.udp.dp} · Len ${r.udp.len}`);
+  if(r.tcp)h+=row('TCP',`${r.tcp.sp} → ${r.tcp.dp} · [${tcpFl(r.tcp.fl)}] · Seq ${r.tcp.seq} · Ack ${r.tcp.ack} · Win ${r.tcp.win} · Len ${Math.max(0,r.payEnd-r.pay)}`);
+  h+='</table>';
+  for(let k=EA.first[i];k>=0&&k<EA.si.n&&EA.si.fr[k]===i;k++)h+=siBlock(k,k===focusK);
+  const DL=EA.dfr.get(i);if(DL)for(const m of DL)h+=doipBlock(m);
+  if(EA.pc[i]===EP_DOIP&&!DL&&r.tcp)h+=`<p class="hint">${$t('DoIP（TCP）: このセグメントだけではメッセージが完結しません（後続のセグメントで表示）。','DoIP (TCP): this segment does not complete a message (it is shown on a later segment).')}</p>`;
+  const hl=r.pay!=null?[r.pay,r.payEnd]:null;h+=`<h3>${$t('16進ダンプ','Hex dump')}${hl?` <span class="hint">${$t('太字はペイロード','bold = payload')}</span>`:''}</h3>`+hexDump(b,hl)+'</div>';
+  d.innerHTML=h;const fo=d.querySelector('.xmsg.on');if(fo)fo.scrollIntoView({block:'nearest'});
+  d.querySelectorAll('[data-eg]').forEach(bt=>bt.onclick=()=>{const [k,j]=bt.dataset.eg.split(':').map(Number),x=siAt(k),s=siSig(x)[j];addEthSeries(x.id,s.sig.name);showTab('graph');});}
+function doipBlock(m){const a=v=>v!=null?'0x'+hex(v,4):'—';
+  return`<div class="xmsg"><h3 class="mono">DoIP ${esc(m.svc)} <span class="k-${m.kind}">${m.kind}</span></h3><div class="hint mono">${m.tcp?'TCP':'UDP'} ${esc(m.src)}:${m.sp} → ${esc(m.dst)}:${m.dp} · v${m.ver} · ${$t('種別','type')} 0x${hex(m.type,4)} · ${m.len} B${m.sa!=null||m.ta!=null?` · SA ${a(m.sa)} → TA ${a(m.ta)}`:''}${m.dt!=null?` · ${$t('応答','resp')} ${m.dt.toFixed(1)} ms`:''}</div>${m.detail?`<p class="mono">${esc(m.detail)}</p>`:''}${m.pl&&m.pl.length?`<pre class="hexd">${hx(m.pl)}</pre>`:''}</div>`;}
+function showDoip(m){const d=$('#xdet');d.innerHTML=`<div class="det"><h2>DoIP</h2><div class="hint mono">t=${m.t.toFixed(6)} s · Ch${m.ch} · ${m.tx?'Tx':'Rx'}</div>${doipBlock(m)}<button class="sm" id="xGo">${$t('フレームで表示','Show the frame')}</button></div>`;
+  $('#xGo').onclick=()=>{$('#xProto').value='';$('#xQ').value='';$('#xCh').value='';setXM('f');const r=lb(xview,m.i);if(r<xview.length)XF.select(r);};}
+const ethHint=()=>XM==='s'?$t('SOME/IP と SoAd PDU のメッセージです。ARXML の SOME/IP サービス定義（イベント・メソッド・フィールド）と、ヘッダーID付きの PDU から信号をデコードします。行を選ぶと信号の一覧が出て、「グラフ」で時系列に追加できます。','SOME/IP and SoAd PDU messages. Signals are decoded from the ARXML SOME/IP service definitions (events, methods, fields) and from PDUs with header IDs. Select a row to list its signals; click "Graph" to plot one over time.')
+  :XM==='d'?$t('DoIP（UDP/TCP 13400）のメッセージです。TCP はつなげてから切り出し、診断メッセージ (0x8001) は UDS としてデコードします。応答時間は同じ SID の直近の要求（テスターの SA = 応答の TA）から計り、NRC 78 の後は最終応答まで計ります。','DoIP messages (UDP/TCP port 13400). TCP streams are reassembled first; diagnostic messages (0x8001) are decoded as UDS. The response time runs from the latest request with the same SID (tester SA = response TA); after NRC 78 it runs until the final response.')
+  :$t('Ethernet フレームの一覧です。行を選ぶと、層ごとの内容（Ethernet / VLAN / IP / UDP・TCP）、SOME/IP・DoIP の中身、16進ダンプを表示します。','The list of Ethernet frames. Select a row to see each layer (Ethernet / VLAN / IP / UDP·TCP), the SOME/IP and DoIP content, and a hex dump.');
+$('#eMode').onclick=e=>{const b=e.target.closest('button');if(b)setXM(b.dataset.m);};
+let xT;$('#xQ').addEventListener('input',()=>{clearTimeout(xT);xT=setTimeout(()=>filtEth(),200);});
+for(const id of ['#xCh','#xProto','#xMt','#xDk'])$(id).onchange=()=>filtEth();
+// グラフ: Ethernet のメッセージ定義（ログに出てくるもの）
+function ethGraphOpts(){if(!EA)return'';const seen=new Map();for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.def&&!x.sd&&!seen.has(x.id))seen.set(x.id,x);}
+  if(!seen.size)return'';return`<optgroup label="Ethernet">${[...seen.values()].sort((a,b)=>a.id-b.id).map(x=>`<option value="e:${x.id}">${siIdS(x)} ${esc(x.def.name)}</option>`).join('')}</optgroup>`;}
+function ethSigNames(id){let c=EA.sigCache.get(id);if(c)return c;const m=new Map();let n=0; // 長さが変わる配列もあるので、先頭のいくつかのメッセージから信号名を集める
+  for(let k=0;k<EA.si.n&&n<64;k++){const x=siAt(k);if(x.id!==id)continue;n++;for(const s of siSig(x))if(!s.sig.str&&!m.has(s.sig.name))m.set(s.sig.name,s.sig);}
+  c=[...m.values()];EA.sigCache.set(id,c);return c;}
+function addEthSeries(id,name){const t=[],v=[];let sig=null;
+  for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.id!==id)continue;const s=siSig(x).find(s=>s.sig.name===name);if(!s)continue;sig=sig||s.sig;t.push(ethE().t[x.i]);v.push(s.phys);}
+  if(!t.length){toast($t('該当メッセージがありません','No matching frames'));return;}
+  const d=EDEFS.get(id),label=name.startsWith(d.name.slice(d.name.lastIndexOf('.')+1)+'.')||name===d.name.slice(d.name.lastIndexOf('.')+1)?d.name.slice(0,d.name.lastIndexOf('.')+1)+name:`${d.name}.${name}`;
+  G.ser.push({key:'e:'+id,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length],dig:isDig(sig,v),hid:false});
+  if(G.ser.length===1)fitAll();renderGList();drawG();}
+
 /* ---------- tabs / load ---------- */
 function showTab(t){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
-  if(t==='graph')drawG();if(t==='diag'&&diagDirty)runDiag();if(t==='trace')TV.setN(view.length,true);if(t==='ext')EV.setN(eview.length,true);if(t==='diag')DV.setN(dview.length,true);}
+  if(t==='graph')drawG();if(t==='diag'&&diagDirty)runDiag();if(t==='trace')TV.setN(view.length,true);if(t==='ext')EV.setN(eview.length,true);if(t==='diag')DV.setN(dview.length,true);if(t==='eth')xvt().setN(XM==='f'?xview.length:XM==='s'?sview.length:dxview.length,true);}
 document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(b)showTab(b.dataset.t);};
 function renderInfo(){if(!S){$('#info').innerHTML=`<span>${$t('ログ未読込','No log loaded')}</span>`;return;}
-  const dur=S.n?S.t[S.n-1]-S.t[0]:0;let err=0,fd=0;for(let i=0;i<S.n;i++){if(S.fl[i]&F_ERR)err++;if(S.fl[i]&F_FD)fd++;}
-  $('#info').innerHTML=`<span>${esc(FILE)}</span><span>${$t('形式','Format')} <b>${S.meta.format}</b></span><span>${$t('件数','Frames')} <b>${S.n.toLocaleString()}</b></span><span>${$t('期間','Duration')} <b>${dur.toFixed(3)} s</b></span><span>Ch <b>${[...S.chans].sort((a,b)=>a-b).join(',')}</b></span>${fd?`<span>FD <b>${fd.toLocaleString()}</b></span>`:''}${err?`<span>Error <b>${err}</b></span>`:''}${S.meta.date?`<span>${$t('開始','Start')} <b>${esc(S.meta.date)}</b></span>`:''}<span>DB <b>${DBS.length}</b></span>`;}
+  const dur=S.nAll?S.t1-S.t0:0,E=S.eth;let err=0,fd=0;for(let i=0;i<S.n;i++){if(S.fl[i]&F_ERR)err++;if(S.fl[i]&F_FD)fd++;}
+  $('#info').innerHTML=`<span>${esc(FILE)}</span><span>${$t('形式','Format')} <b>${S.meta.format}</b></span><span>${$t('件数','Frames')} <b>${S.n.toLocaleString()}</b></span><span>${$t('期間','Duration')} <b>${dur.toFixed(3)} s</b></span>${S.chans.size?`<span>Ch <b>${[...S.chans].sort((a,b)=>a-b).join(',')}</b></span>`:''}${fd?`<span>FD <b>${fd.toLocaleString()}</b></span>`:''}${err?`<span>Error <b>${err}</b></span>`:''}${E&&E.n?`<span>Ethernet <b>${E.n.toLocaleString()}</b>${E.chans.size?` <span class="dim">(Ch ${[...E.chans].sort((a,b)=>a-b).join(',')})</span>`:''}</span>`:''}${S.meta.date?`<span>${$t('開始','Start')} <b>${esc(S.meta.date)}</b></span>`:''}<span>DB <b>${DBS.length}</b></span>`;}
 function afterLoad(){
   S.finish&&!S.prev&&S.finish();
-  renderInfo();
+  runEth();renderInfo();
+  $('#xCh').innerHTML=`<option value="">${$t('全て','All')}</option>`+(S.eth?[...S.eth.chans].sort((a,b)=>a-b).map(c=>`<option>${c}</option>`).join(''):'');xSel=-1;filtEth();$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;
   $('#fCh').innerHTML=`<option value="">${$t('全て','All')}</option>`+[...S.chans].sort((a,b)=>a-b).map(c=>`<option>${c}</option>`).join('');
   $('#eCh').innerHTML=$('#fCh').innerHTML;
   selRow=-1;buildStats();applyFilter();buildExt();fillGraphSel();G.ser=[];fitAll();G.cur=null;G.cur2=null;renderGList();diagDirty=true;DIAG=[];dview=[];DV.setN(0);
   $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
-  const on=document.querySelector('.tab.on').id.slice(2);showTab(on);
+  const on=document.querySelector('.tab.on').id.slice(2);showTab(!S.n&&EA?'eth':on); // Ethernet だけのログは Ethernet タブを開く
 }
 async function loadLog(f){
   try{prog(0.02);const t0=performance.now();dropSample();
     const isB=/\.blf$/i.test(f.name)||String.fromCharCode(...new Uint8Array(await f.slice(0,4).arrayBuffer()))==='LOGG';
     S=isB?await parseBLF(f,prog):await parseASC(f,prog);FILE=f.name;afterLoad();
     const sec=((performance.now()-t0)/1000).toFixed(1),n=S.n.toLocaleString();
-    toast($t(`${n} 件を ${sec} 秒で読込`,`Loaded ${n} frames in ${sec} s`)+(S.meta.skipped?$t(` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay/Ethernet等）`,` / skipped ${S.meta.skipped} unsupported objects (LIN/FlexRay/Ethernet etc.)`):'')+(S.meta.txrq?$t(` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`,` / excluded ${S.meta.txrq} transmit requests (TxRq)`):''));}
+    const ne=S.eth?S.eth.n:0;toast((!S.n&&ne?$t(`Ethernet ${ne.toLocaleString()} 件を ${sec} 秒で読込`,`Loaded ${ne.toLocaleString()} Ethernet frames in ${sec} s`):$t(`${n} 件を ${sec} 秒で読込`,`Loaded ${n} frames in ${sec} s`)+(ne?$t(`（Ethernet ${ne.toLocaleString()} 件）`,` (Ethernet ${ne.toLocaleString()})`):''))+(S.meta.skipped?$t(` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay等）`,` / skipped ${S.meta.skipped} unsupported objects (LIN/FlexRay etc.)`):'')+(S.meta.ethBad?$t(` / 読めない Ethernet 行 ${S.meta.ethBad} 件`,` / ${S.meta.ethBad} unreadable Ethernet lines`):'')+(S.meta.ethTxrq?$t(` / Ethernet の送信要求 ${S.meta.ethTxrq} 件は除外`,` / excluded ${S.meta.ethTxrq} Ethernet transmit requests`):'')+(S.meta.txrq?$t(` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`,` / excluded ${S.meta.txrq} transmit requests (TxRq)`):''));}
   catch(e){console.error(e);toast($t('読込エラー: ','Load error: ')+e.message);}finally{prog(null);}
 }
 const chKey=n=>'canla-ch:'+n;
 function savedCh(n){try{const v=localStorage.getItem(chKey(n));return v==null?null:+v;}catch(e){return null;}}
-function addDb(name,map,ch){DBS.push({name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
+function addDb(name,map,ch,eth){DBS.push(eth?{name,map,ch,eth}:{name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
 async function loadDbc(files){dropSample();let n=0,notes=[],multi=false;
   for(const f of files){try{const txt=await readText(f);
     if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
       if(r.buses.length>1)multi=true;
-      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}}
+      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}
+      if(r.eth&&r.eth.size){addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth);n++;} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
+      if(r.st.eth&&r.st.eth.unk)notes.push($t(`型が分からない SOME/IP のデータ ${r.st.eth.unk} 件`,`${r.st.eth.unk} SOME/IP data types could not be resolved`));}
     else{const nm=f.name,sc=savedCh(nm);addDb(nm,parseDBC(txt),sc!=null?sc:0);n++;}}
     catch(e){console.error(e);toast(f.name+': '+e.message);}}
   dbChanged();openDbPanel();
   toast($t(`DB ${n} 件追加`,`Added ${n} DB(s)`)+(multi?$t(' / ARXMLのバスごとにChを割り当ててください',' / assign a channel to each ARXML bus'):'')+(notes.length?' / '+notes.join(' / '):''));}
 function dbChanged(){EFF.clear();$('#nDb').textContent=DBS.length;if(!S)return;
-  buildStats();applyFilter();buildExt();fillGraphSel();
+  buildStats();applyFilter();buildExt();runEth();xSel=-1;filtEth();$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;fillGraphSel();
   $('#info').querySelectorAll('span').forEach(sp=>{if(sp.textContent.startsWith('DB '))sp.innerHTML=`DB <b>${DBS.length}</b>`;});
   if(selRow>=0)showDetail(selRow);renderDbPanel();}
 function chOpts(cur){const set=new Set(Array.from({length:16},(_,k)=>k+1));if(cur>0)set.add(cur);
   return `<option value="0"${cur===0?' selected':''}>${$t('全Ch','All Ch')}</option>`+[...set].sort((a,b)=>a-b).map(c=>`<option value="${c}"${c===cur?' selected':''}>Ch${c}</option>`).join('');}
 function renderDbPanel(){const p=$('#dbList');if(!p)return;
   p.innerHTML=DBS.length?DBS.map((d,j)=>{let sg=0;for(const m of d.map.values())sg+=m.sigs.length;
-    return`<div class="dbr"><div><b>${esc(d.name)}</b><div class="hint">${d.map.size} msg · ${sg} ${$t('信号','signals')}</div></div><select data-c="${j}" aria-label="${$t('割り当てCh','Assigned channel')}">${chOpts(d.ch)}</select><button class="sm" data-u="${j}" title="${$t('優先度を上げる','Raise priority')}">↑</button><button class="sm" data-x="${j}">${$t('削除','Remove')}</button></div>`}).join(''):`<p class="hint">${$t('DBがありません。','No databases.')}</p>`;
+    return`<div class="dbr"><div><b>${esc(d.name)}</b><div class="hint">${d.eth?`${d.eth.size} ${$t('件の Ethernet 定義（SOME/IP サービス・SoAd PDU）','Ethernet definitions (SOME/IP services, SoAd PDUs)')}`:`${d.map.size} msg · ${sg} ${$t('信号','signals')}`}</div></div>${d.eth?`<span class="hint">${$t('全Ch','All Ch')}</span>`:`<select data-c="${j}" aria-label="${$t('割り当てCh','Assigned channel')}">${chOpts(d.ch)}</select>`}<button class="sm" data-u="${j}" title="${$t('優先度を上げる','Raise priority')}">↑</button><button class="sm" data-x="${j}">${$t('削除','Remove')}</button></div>`}).join(''):`<p class="hint">${$t('DBがありません。','No databases.')}</p>`;
   const conf=conflicts();$('#dbConf').innerHTML=conf.length?`${$t('<b>注意:</b> 同じチャネルに同じIDを持つDBが複数あります（上にあるDBが優先）: ','<b>Note:</b> several DBs define the same ID on the same channel (the upper DB wins): ')}${conf.slice(0,6).map(esc).join(', ')}${conf.length>6?$t(' ほか',' and more'):''}`:'';}
 function conflicts(){const out=[];const chs=new Set(DBS.map(d=>d.ch));
   for(const ch of chs){const seen=new Map();for(const d of DBS)if(d.ch===ch)for(const r of d.map.keys()){if(seen.has(r)&&seen.get(r)!==d.name)out.push(`${ch?'Ch'+ch:$t('全Ch','All Ch')} ${fmtId(rawId(r),rawExt(r))}`);else seen.set(r,d.name);}}
@@ -1152,6 +1516,8 @@ $('#menu').onclick=async e=>{const x=e.target.dataset.x;if(!x)return;$('#menu').
       else if(f&F_RTR)L.push(`${t} ${S.ch[i]}  ${id.padEnd(15)} ${dirS(i)}   r ${S.dlc[i]}`);else L.push(`${t} ${S.ch[i]}  ${id.padEnd(15)} ${dirS(i)}   d ${S.dlc[i]} ${hx(S.bytes(i))}`);}
     L.push('End TriggerBlock');await save(base()+'_export.asc',L.join('\n')+'\n');}
   if(x==='stats'){const L=['ch,id,ext,name,count,avg_ms,min_ms,max_ms,last_data'];for(const s of STATS)L.push(`${s.ch},${hex(s.id,s.ext?8:3)},${s.ext?1:0},${s.name},${s.n},${isFinite(s.avg)?(s.avg*1000).toFixed(3):''},${isFinite(s.mn)?(s.mn*1000).toFixed(3):''},${(s.mx*1000).toFixed(3)},${hx(S.bytes(s.last))}`);await save(base()+'_stats.csv',L.join('\n'));}
+  if(x==='eth'){if(!EA){toast($t('Ethernet フレームがありません','No Ethernet frames'));return;}const vt=xvt(),n=vt.n,un=s=>String(s).replace(/<[^>]*>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'),q=v=>'"'+un(v).replace(/"/g,'""')+'"';
+    const L=[vt.cols.map(c=>q(typeof c.h==='function'?c.h():c.h)).join(',')];for(let r=0;r<n;r++)L.push(vt.get(r).map(q).join(','));await save(base()+'_eth_'+({f:'frames',s:'someip',d:'doip'})[XM]+'.csv',L.join('\n'));}
   if(x==='diag'){if(diagDirty)runDiag();const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const L=['time_s,ch,id,dir,kind,sid,service,detail,len,resp_ms,payload'];for(const d of dview)L.push([d.t.toFixed(6),d.ch,hex(d.id,d.ext?8:3),d.tx?'Tx':'Rx',d.kind,d.sid!=null?hex(d.sid,2):'',q(d.svc),q(d.detail),d.len,d.dt!=null?d.dt.toFixed(2):'',hx(d.pl)].join(','));await save(base()+'_diag.csv',L.join('\n'));}
 };
 
@@ -1161,8 +1527,9 @@ const detHint=()=>S?$t('行を選択すると、DBCデコード結果とビッ�
 const extHint=()=>$t('29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。','Shows only frames with 29-bit IDs. Each ID is split in J1939 form (priority, PGN, destination DA, source SA). For diagnostic IDs such as 18DAxxyy, DA is the target address and SA the source address. PGN/SA/DA take comma-separated hex values.');
 const diagHint=()=>$t('行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。','Select a row to see the whole payload. ISO-TP supports normal addressing (SF/FF/CF, and the CAN FD SF/FF escape lengths). The response time is measured from the latest matching request with the same SID; after NRC 78 it runs until the final response.');
 const I18N={"ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF、7E* = 7E0〜7EF）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF, 7E* = 7E0–7EF). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF）。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF). Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小・収める」か、グラフ上で Ctrl＋ホイールで変えられます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S / Fit\" at the top, or with Ctrl+wheel on the graph.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit。上位桁だけなら * を付ける（例 18DA*）": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit. For the leading digits only, add * (e.g. 18DA*).", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
+Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV"});
 const ORIG=new WeakMap(); // 英語にした場所の元の日本語（日本語に戻すときは、ここにある場所だけを戻す）
-const DYN=new Set(['info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
+const DYN=new Set(['xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
 function applyStatic(){const en=LANG==='en';
   const walk=el=>{if(el.id&&DYN.has(el.id))return;
     if(el.dataset&&el.dataset.en!=null){if(el.dataset.ja==null)el.dataset.ja=el.innerHTML;el.innerHTML=en?el.dataset.en:el.dataset.ja;return;}
@@ -1177,20 +1544,21 @@ function applyStatic(){const en=LANG==='en';
   walk(document.body);}
 function applyLang(){document.documentElement.lang=LANG;applyStatic();for(const f of $('#bLang').children)f.classList.toggle('on',f.dataset.l===LANG);$('#bLang').title=LANG==='en'?'Switch to 日本語':'English に切り替え';
   TV.relabel();EV.relabel();DV.relabel();renderInfo();
-  for(const id of ['#fCh','#eCh']){const o=$(id).options[0];if(o&&o.value==='')o.text=$t('全て','All');}
+  XF.relabel();XS.relabel();XD.relabel();if(EA){runEth();filtEth(true);}showXCount();if(EA&&xvt().sel>=0)xvt().select(xvt().sel,false);else $('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;
+  for(const id of ['#fCh','#eCh','#xCh']){const o=$(id).options[0];if(o&&o.value==='')o.text=$t('全て','All');}
   const so=$('#gSig').querySelector('option[value="c"]');if(so)so.text=$t('カスタム (ビット指定)…','Custom (bit fields)…');
   showFCount();showECount();if(S)renderStats();
   if(S&&selRow>=0)showDetail(selRow);else $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
   if(S&&EV.sel>=0&&eview.length)showDetail(eview[EV.sel],$('#edetail'));else $('#edetail').innerHTML=`<p class="hint">${extHint()}</p>`;
   if(S&&!diagDirty)runDiag(); // 診断の説明文を選んだ言語で作り直す
   $('#ddet').innerHTML=diagHint();
-  renderGList();if($('#t-graph').classList.contains('on'))drawG();else{renderGStat();if(S&&S.n)updRange();}
+  renderGList();if($('#t-graph').classList.contains('on'))drawG();else{renderGStat();if(S&&S.nAll)updRange();}
   renderDbPanel();if($('#dbConf').innerHTML&&!DBS.length)$('#dbConf').innerHTML='';}
 $('#bLang').onclick=()=>{LANG=LANG==='en'?'ja':'en';try{localStorage.setItem('canla-lang',LANG);}catch(e){}applyLang();};
 
 /* ---------- initial empty state ---------- */
 $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
-TV.setN(0);EV.setN(0);DV.setN(0);renderGList();applyLang();
+TV.setN(0);EV.setN(0);DV.setN(0);XF.setN(0);XS.setN(0);XD.setN(0);renderGList();applyLang();
 }
 </script>
 </body></html>
