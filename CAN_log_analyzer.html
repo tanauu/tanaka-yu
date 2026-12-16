@@ -135,6 +135,11 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .ser i{width:12px;height:12px;border-radius:3px;flex:none}
 .ser span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ser button{min-height:28px;padding:2px 8px}
+.ser{gap:6px;padding:4px 0}.ser .hd{cursor:grab;color:var(--mu);font-weight:400;padding:2px 1px;letter-spacing:-2px;touch-action:none;user-select:none;border-radius:3px}
+.ser .hd:focus-visible{outline:2px solid var(--sky)}.ser input{margin:0;width:15px;height:15px;flex:none;cursor:pointer}
+.ser.off .lb{color:var(--mu);text-decoration:line-through}.ser.off i{opacity:.35}.ser.drag{opacity:.4}.ser button.md{min-width:36px;padding:2px 6px}
+#gList .dropln{border-top:2px solid var(--sky);margin:-1px 0}.glh{display:flex;align-items:center;gap:6px;margin-top:6px}.glh h3{flex:1;margin:0!important}
+#gLane button.on{background:var(--ink);color:var(--pn);border-color:var(--ink)}
 .gmain{display:flex;flex-direction:column;min-height:0}
 #gwrap{flex:1;overflow:auto;position:relative}
 #gc{display:block;width:100%;cursor:crosshair;touch-action:none}
@@ -177,8 +182,9 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
         <label>名前 / 単位 <input id="cName" placeholder="Byte0 [rpm]"></label>
       </div>
       <button id="gAdd" class="pri">グラフに追加</button>
-      <h3>表示中</h3>
+      <div class="glh"><h3>表示中</h3><button class="sm" id="gVis" hidden>すべて隠す</button></div>
       <div id="gList" class="hint">なし</div>
+      <p class="hint">⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小・収める」か、グラフ上で Ctrl＋ホイールで変えられます。</p>
       <p class="hint">ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。</p>
       <div class="g2"><button id="gFit">全体表示</button><button id="gToTrace">この時刻をトレースで</button></div>
       <h3>カーソル</h3>
@@ -195,6 +201,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
           <span id="gWid" class="hint mono"></span>
           <span class="sp"></span>
           <span class="gpre" role="group" aria-label="表示幅"><button data-w="0.1">0.1s</button><button data-w="1">1s</button><button data-w="10">10s</button><button data-w="60">60s</button><button data-w="all">全体</button></span>
+          <span class="dim">高さ</span><span class="gpre" id="gLane" role="group" aria-label="段の高さ"><button data-h="120">大</button><button data-h="76">中</button><button data-h="48">小</button><button data-h="0">収める</button></span>
         </div>
         <canvas id="gov" title="全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ"></canvas>
         <canvas id="gax"></canvas>
@@ -823,7 +830,10 @@ function renderStats(){
 
 /* ---------- graph ---------- */
 const COL=['#2a8fd6','#ff7a1a','#1d9a5b','#c2417e','#7a5cd6','#c9a100','#e5482d','#3aa8a0'];
-const G={ser:[],v0:0,v1:1,cur:null,cur2:null,cdrag:null,drag:null,lane:120};
+const G={ser:[],v0:0,v1:1,cur:null,cur2:null,cdrag:null,drag:null,lane:(()=>{try{const v=localStorage.getItem('canla-lane');return v==null?120:+v;}catch(e){return 120;}})()}; // lane: 数値の段の高さ(px)、0 は「収める」
+const gVis=()=>G.ser.filter(s=>!s.hid);
+// 1bit の信号と、値テーブルを持ち値の種類が少ない信号は、帯（状態の表示）で描く
+function isDig(sig,v){if(sig.len===1)return true;if(!sig.vals||!sig.vals.size)return false;const u=new Set();for(let i=0;i<v.length;i++){u.add(v[i]);if(u.size>64)return false;}return true;}
 const CA='#ff7a1a',CB='#d6336c';
 function fillGraphSel(){
   const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('');fillSig();
@@ -844,12 +854,37 @@ function addSeries(key,sig,label){
     const segs=cont?contParts(cont,b).filter(pt=>pt.id===sig.cid).map(pt=>pt.data):[b];
     for(const d of segs){if(mx&&Number(sigValue(mx,d).raw)!==sig.muxVal)continue;t.push(S.t[i]);v.push(sigValue(sig,d).phys);}}
   if(!t.length){toast(mx?$t(`マルチプレクサ値 ${sig.muxVal} のフレームがありません`,`No frames with multiplexer value ${sig.muxVal}`):cont?$t(`PDU ${sig.pdu} を含むフレームがありません`,`No frames contain PDU ${sig.pdu}`):$t('該当メッセージがありません','No matching frames'));return;}
-  G.ser.push({key,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length]});
+  G.ser.push({key,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length],dig:isDig(sig,v),hid:false});
   if(G.ser.length===1)fitAll();renderGList();drawG();
 }
 function renderGList(){$('#nGraph').textContent=G.ser.length||'';
-  $('#gList').innerHTML=G.ser.length?G.ser.map((s,j)=>`<div class="ser"><i style="background:${s.col}"></i><span title="${esc(s.label)}">${esc(s.label)}</span><button data-u="${j}">↑</button><button data-x="${j}">${$t('削除','Remove')}</button></div>`).join(''):$t('なし','None');
-  $('#gList').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.x){G.ser.splice(+b.dataset.x,1);}else{const j=+b.dataset.u;if(j>0)[G.ser[j-1],G.ser[j]]=[G.ser[j],G.ser[j-1]];}renderGList();drawG();};}
+  const el=$('#gList'),nh=G.ser.filter(s=>s.hid).length,vb=$('#gVis');
+  vb.hidden=!G.ser.length;vb.textContent=nh?$t(`すべて表示（${nh} 件非表示）`,`Show all (${nh} hidden)`):$t('すべて隠す','Hide all');
+  el.classList.toggle('hint',!G.ser.length);
+  el.innerHTML=G.ser.length?G.ser.map((s,j)=>`<div class="ser${s.hid?' off':''}" data-j="${j}"><b class="hd" tabindex="0" role="button" title="${$t('ドラッグで並べ替え（↑↓キーでも移動）','Drag to reorder (or use the ↑↓ keys)')}" aria-label="${$t('並べ替え','Reorder')}: ${esc(s.label)}">⋮⋮</b><input type="checkbox" data-v="${j}"${s.hid?'':' checked'} title="${$t('表示する','Show')}" aria-label="${$t('表示する','Show')}: ${esc(s.label)}"><i style="background:${s.col}"></i><span class="lb" title="${esc(s.label)}">${esc(s.label)}</span><button class="md" data-m="${j}" title="${s.dig?$t('帯で表示中。クリックで線に切り替え','Drawn as a band. Click to draw a line'):$t('線で表示中。クリックで帯に切り替え','Drawn as a line. Click to draw a band')}">${s.dig?$t('帯','Band'):$t('線','Line')}</button><button data-x="${j}" title="${$t('削除','Remove')}" aria-label="${$t('削除','Remove')}: ${esc(s.label)}">×</button></div>`).join(''):$t('なし','None');}
+{ /* 一覧の操作: 表示切替・線/帯・削除・並べ替え（ドラッグ、または ↑↓ キー） */
+  const el=$('#gList'),redraw=()=>{renderGList();drawG();};
+  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+    if(b.dataset.x!=null)G.ser.splice(+b.dataset.x,1);else if(b.dataset.m!=null){const s=G.ser[+b.dataset.m];s.dig=!s.dig;}else return;redraw();});
+  el.addEventListener('change',e=>{const j=e.target.dataset.v;if(j==null)return;G.ser[+j].hid=!e.target.checked;redraw();});
+  $('#gVis').onclick=()=>{const any=G.ser.some(s=>s.hid);G.ser.forEach(s=>s.hid=!any);redraw();};
+  el.addEventListener('keydown',e=>{const h=e.target.closest('.hd');if(!h||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+    const j=+h.closest('.ser').dataset.j,k=j+(e.key==='ArrowUp'?-1:1);if(k<0||k>=G.ser.length)return;[G.ser[j],G.ser[k]]=[G.ser[k],G.ser[j]];redraw();el.querySelectorAll('.hd')[k].focus();});
+  el.addEventListener('pointerdown',e=>{const h=e.target.closest('.hd');if(!h)return;e.preventDefault();
+    const row=h.closest('.ser'),from=+row.dataset.j,ln=document.createElement('div');let to=from;ln.className='dropln';row.classList.add('drag');h.setPointerCapture(e.pointerId);h.style.cursor='grabbing';
+    const mv=ev=>{const rows=[...el.querySelectorAll('.ser')];to=rows.length;for(let k=0;k<rows.length;k++){const r=rows[k].getBoundingClientRect();if(ev.clientY<r.top+r.height/2){to=k;break;}}
+      if(to<rows.length)el.insertBefore(ln,rows[to]);else el.appendChild(ln);};
+    const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);ln.remove();
+      const k=to>from?to-1:to;if(k!==from){const [s]=G.ser.splice(from,1);G.ser.splice(k,0,s);}redraw();};
+    h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
+}
+/* 段の高さ */
+function markLane(){for(const b of $('#gLane').children)b.classList.toggle('on',+b.dataset.h===G.lane);}
+function setLane(h){G.lane=h;try{localStorage.setItem('canla-lane',h);}catch(e){}markLane();drawG();}
+$('#gLane').onclick=e=>{const b=e.target.closest('button');if(b)setLane(+b.dataset.h);};markLane();
+function gLayout(avail){const vis=gVis(),nd=vis.filter(s=>s.dig).length,nn=vis.length-nd,DH=G.lane>=64?34:30;
+  let LH=G.lane||36;if(nn){const fill=Math.floor((avail-nd*DH)/nn);LH=Math.max(LH,fill);}
+  let y=0;const rows=vis.map(s=>{const h=s.dig?DH:LH,r={s,y0:y,h};y+=h;return r;});return{rows,H:y,LH};}
 function fitAll(){if(!S||!S.n)return;G.v0=S.t[0];G.v1=S.t[S.n-1];if(G.v1<=G.v0)G.v1=G.v0+1;}
 const bs=(a,x)=>{let lo=0,hi=a.length;while(lo<hi){const m=(lo+hi)>>1;if(a[m]<x)lo=m+1;else hi=m;}return lo;};
 function nice(r,n){const s=r/n,p=10**Math.floor(Math.log10(s)),f=s/p;return(f<1.5?1:f<3.5?2:f<7.5?5:10)*p;}
@@ -860,53 +895,79 @@ function canv(cv,W,H){const dpr=devicePixelRatio||1;cv.style.width=W+'px';cv.sty
 function clampView(){if(!S||!S.n)return;const f0=S.t[0],f1=S.t[S.n-1],w=G.v1-G.v0;if(w>=f1-f0){G.v0=f0;G.v1=f0+w;return;} /* 全体より広いときはログ先頭から */if(G.v0<f0){G.v0=f0;G.v1=f0+w;}if(G.v1>f1){G.v1=f1;G.v0=f1-w;}}
 function setView(a,b,clamp){if(!(b>a))return;G.v0=a;G.v1=b;if(clamp)clampView();drawG();}
 function drawG(){
-  const wrap=$('#gwrap'),cv=$('#gc'),W=wrap.clientWidth,n=G.ser.length,LH=Math.max(110,n?Math.floor(wrap.clientHeight/n):0),H=n?n*LH:Math.max(40,wrap.clientHeight-4);
+  const wrap=$('#gwrap'),cv=$('#gc'),W=wrap.clientWidth,vis=gVis(),n=vis.length,lay=gLayout(wrap.clientHeight),H=n?lay.H:Math.max(40,wrap.clientHeight-4);
   const c=canv(cv,W,H),col=gcols(),{ink,mu,ln}=col;c.font='12px Inter,sans-serif';
-  const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH,H,W};
+  const L=56,R=W-12,X=t=>L+(t-G.v0)/(G.v1-G.v0)*(R-L);G.geo={L,R,LH:lay.LH,H,W};
   $('#grange').hidden=!S||!S.n;
   if(S&&S.n){updRange();drawOv(col);drawAx(col);}
-  if(!n){renderGStat();c.fillStyle=mu;c.fillText(S?$t('左のパネルから信号を追加してください（トレース詳細の「グラフ」ボタンでも追加できます）','Add signals from the left panel (or with the "Graph" button in the trace details)'):$t('ログを読み込むと信号をグラフ表示できます','Load a log to plot signals'),16,30);return;}
+  if(!n){renderGStat();c.fillStyle=mu;c.fillText(G.ser.length?$t('すべての信号が非表示です（左の一覧のチェックで表示）','All signals are hidden (tick them in the list on the left)'):S?$t('左のパネルから信号を追加してください（トレース詳細の「グラフ」ボタンでも追加できます）','Add signals from the left panel (or with the "Graph" button in the trace details)'):$t('ログを読み込むと信号をグラフ表示できます','Load a log to plot signals'),16,30);return;}
   const step=nice(G.v1-G.v0,Math.max(2,(R-L)/110));c.strokeStyle=ln;c.lineWidth=1;
   for(let k=Math.ceil(G.v0/step);k*step<=G.v1;k++){const x=Math.round(X(k*step))+.5;c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
   if(G.cur!=null&&G.cur2!=null){const xa=Math.max(L,Math.min(R,X(Math.min(G.cur,G.cur2)))),xb=Math.max(L,Math.min(R,X(Math.max(G.cur,G.cur2))));if(xb>xa){c.fillStyle='rgba(214,51,108,.08)';c.fillRect(xa,0,xb-xa,H);}} /* A〜B 区間 */
-  G.ser.forEach((s,j)=>{
-    const y0=j*LH,top=y0+22,bot=y0+LH-8;const a=Math.max(0,bs(s.t,G.v0)-1),b=Math.min(s.t.length,bs(s.t,G.v1)+1);
-    let mn=Infinity,mx=-Infinity;for(let i=a;i<b;i++){const v=s.v[i];if(v<mn)mn=v;if(v>mx)mx=v;}
-    if(!isFinite(mn)){mn=0;mx=1;}if(mx===mn){mn-=1;mx+=1;}const pad=(mx-mn)*.06;mn-=pad;mx+=pad;
-    const Y=v=>bot-(v-mn)/(mx-mn)*(bot-top);
-    c.strokeStyle=ln;c.beginPath();c.moveTo(0,y0+LH+.5);c.lineTo(W,y0+LH+.5);c.stroke();
-    c.fillStyle=mu;for(const v of [mx-pad,mn+pad]){c.fillText(fmtNum(+v.toPrecision(4)),4,Y(v)+4);}
-    c.save();c.beginPath();c.rect(L,y0,R-L,LH);c.clip();c.strokeStyle=s.col;c.lineWidth=1.5;c.beginPath();
-    const cnt=b-a;
-    if(cnt>(R-L)*2){let px=-1,lo=0,hi=0,fv=0,lv=0,st=true;const fl=()=>{const x=px+.5;if(st){c.moveTo(x,Y(fv));st=false;}else c.lineTo(x,Y(fv));c.lineTo(x,Y(lo));c.lineTo(x,Y(hi));c.lineTo(x,Y(lv));};
-      for(let i=a;i<b;i++){const x=Math.round(X(s.t[i])),v=s.v[i];if(x!==px){if(px>=0)fl();px=x;lo=hi=fv=lv=v;}else{if(v<lo)lo=v;if(v>hi)hi=v;lv=v;}}
-      if(px>=0)fl();c.stroke();}
-    else{for(let i=a;i<b;i++){const x=X(s.t[i]),y=Y(s.v[i]);if(i===a)c.moveTo(x,y);else{c.lineTo(x,Y(s.v[i-1]));c.lineTo(x,y);}}c.stroke();
-      if(cnt<(R-L)/6){c.fillStyle=s.col;for(let i=a;i<b;i++){c.beginPath();c.arc(X(s.t[i]),Y(s.v[i]),2.5,0,7);c.fill();}}}
-    c.restore();
-    c.fillStyle=s.col;c.font='600 12.5px Inter,sans-serif';c.fillText(s.label+(s.unit?` [${s.unit}]`:''),L+4,y0+15);c.font='12px Inter,sans-serif';
+  for(const {s,y0,h} of lay.rows){
+    const cpt=s.dig||h<64,ty=y0+(cpt?12:15),hf=cpt?'600 11.5px ':'600 12.5px ';
+    const a=Math.max(0,bs(s.t,G.v0)-1),b=Math.min(s.t.length,bs(s.t,G.v1)+1);
+    c.strokeStyle=ln;c.beginPath();c.moveTo(0,y0+h+.5);c.lineTo(W,y0+h+.5);c.stroke();
+    let rng='';
+    if(s.dig)drawBand(c,s,a,b,y0+(h>=34?17:15),y0+h-4,X,L,R,ink);
+    else{
+      const top=y0+(cpt?17:22),bot=y0+h-(cpt?4:8);
+      let mn=Infinity,mx=-Infinity;for(let i=a;i<b;i++){const v=s.v[i];if(v<mn)mn=v;if(v>mx)mx=v;}
+      if(!isFinite(mn)){mn=0;mx=1;}if(mx===mn){mn-=1;mx+=1;}const pad=(mx-mn)*.06;mn-=pad;mx+=pad;
+      const Y=v=>bot-(v-mn)/(mx-mn)*(bot-top);
+      c.fillStyle=mu;
+      if(bot-top>=24){if(cpt)c.font='10.5px Inter,sans-serif';for(const v of [mx-pad,mn+pad]){c.fillText(fmtNum(+v.toPrecision(4)),4,Y(v)+(cpt?3.5:4));}c.font='12px Inter,sans-serif';}
+      else rng=`${fmtNum(+(mn+pad).toPrecision(4))} … ${fmtNum(+(mx-pad).toPrecision(4))}`; /* 段が低くて目盛りを書けないときは、名前の後ろに範囲を出す */
+      c.save();c.beginPath();c.rect(L,y0,R-L,h);c.clip();c.strokeStyle=s.col;c.lineWidth=1.5;c.beginPath();
+      const cnt=b-a;
+      if(cnt>(R-L)*2){let px=-1,lo=0,hi=0,fv=0,lv=0,st=true;const fl=()=>{const x=px+.5;if(st){c.moveTo(x,Y(fv));st=false;}else c.lineTo(x,Y(fv));c.lineTo(x,Y(lo));c.lineTo(x,Y(hi));c.lineTo(x,Y(lv));};
+        for(let i=a;i<b;i++){const x=Math.round(X(s.t[i])),v=s.v[i];if(x!==px){if(px>=0)fl();px=x;lo=hi=fv=lv=v;}else{if(v<lo)lo=v;if(v>hi)hi=v;lv=v;}}
+        if(px>=0)fl();c.stroke();}
+      else{for(let i=a;i<b;i++){const x=X(s.t[i]),y=Y(s.v[i]);if(i===a)c.moveTo(x,y);else{c.lineTo(x,Y(s.v[i-1]));c.lineTo(x,y);}}c.stroke();
+        if(cnt<(R-L)/6&&bot-top>=20){c.fillStyle=s.col;for(let i=a;i<b;i++){c.beginPath();c.arc(X(s.t[i]),Y(s.v[i]),2.5,0,7);c.fill();}}}
+      c.restore();}
+    c.fillStyle=s.col;c.font=hf+'Inter,sans-serif';const nm=s.label+(s.unit?` [${s.unit}]`:'');c.fillText(nm,L+4,ty);
+    if(rng){const x=L+4+c.measureText(nm).width+8;c.font='11px Inter,sans-serif';c.fillStyle=mu;c.fillText(rng,x,ty);}
+    c.font='12px Inter,sans-serif';
     { /* カーソル位置の値（右上）: A だけなら A の値、B もあれば A・B・差 */
       const va=G.cur!=null?valAt(s,G.cur):null,vb=G.cur2!=null?valAt(s,G.cur2):null,parts=[];
       if(G.cur2==null){if(va!=null)parts.push([fmtV(s,va),ink]);}
       else{parts.push(['A '+(va!=null?fmtV(s,va):'—'),CA],['B '+(vb!=null?fmtV(s,vb):'—'),CB]);if(va!=null&&vb!=null)parts.push(['Δ '+fmtNum(+(vb-va).toPrecision(6))+(s.unit?' '+s.unit:''),ink]);}
-      if(parts.length){c.font='600 12.5px JetBrains Mono,monospace';let x=R-4;for(let q=parts.length-1;q>=0;q--){const [str,cl]=parts[q];x-=c.measureText(str).width;c.fillStyle=cl;c.fillText(str,x,y0+15);x-=14;}c.font='12px Inter,sans-serif';}
+      if(parts.length){c.font=hf+'JetBrains Mono,monospace';let x=R-4;for(let q=parts.length-1;q>=0;q--){const [str,cl]=parts[q];x-=c.measureText(str).width;c.fillStyle=cl;c.fillText(str,x,ty);x-=14;}c.font='12px Inter,sans-serif';}
     }
-  });
+  }
   if(G.cur!=null&&G.cur>=G.v0&&G.cur<=G.v1){const x=Math.round(X(G.cur))+.5;c.strokeStyle=CA;c.lineWidth=1;c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}
   if(G.cur2!=null&&G.cur2>=G.v0&&G.cur2<=G.v1){const x=Math.round(X(G.cur2))+.5;c.strokeStyle=CB;c.lineWidth=1;c.setLineDash([5,3]);c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();c.setLineDash([]);}
   renderGStat();
   if(G.drag&&Math.abs(G.drag.x1-G.drag.x0)>3){c.fillStyle='#4fb3e833';c.fillRect(Math.min(G.drag.x0,G.drag.x1),0,Math.abs(G.drag.x1-G.drag.x0),H);}
 }
+/* 帯の表示: 値が変わるごとに区切り、値（値テーブルの文字）を中に書く。1bit は 0 を下の線、1 を塗りつぶしで描く */
+function drawBand(c,s,a,b,top,bot,X,L,R,ink){
+  if(a>=b)return;const bit=s.sig.len===1,f=s.sig.factor||1,o=s.sig.offset||0,raw=v=>Math.round((v-o)/f);
+  const txt=v=>{const t=s.sig.vals&&s.sig.vals.get(raw(v));return t!=null?String(t):fmtNum(+v.toPrecision(6));};
+  c.save();c.beginPath();c.rect(L,top-2,R-L,bot-top+4);c.clip();c.font='11px Inter,sans-serif';c.textBaseline='middle';
+  let dz=null;const flush=()=>{if(!dz)return;c.globalAlpha=.55;c.fillStyle=s.col;c.fillRect(dz[0],top,Math.max(1,dz[1]-dz[0]),bot-top);c.globalAlpha=1;dz=null;}; /* 1px より細かく変わる区間はまとめて塗る */
+  const seg=(t0,t1,v)=>{const x0=Math.max(L-2,X(t0)),x1=Math.min(R+2,X(t1));if(x1<L||x0>R)return;
+    if(x1-x0<1.5){if(dz&&x0<=dz[1]+1)dz[1]=Math.max(dz[1],x1);else{flush();dz=[x0,x1];}return;}flush();
+    const hi=bit?raw(v)!==0:true;
+    if(bit&&!hi){c.strokeStyle=s.col;c.lineWidth=1.5;c.beginPath();c.moveTo(x0,bot-.75);c.lineTo(x1,bot-.75);c.stroke();}
+    else{c.globalAlpha=bit?.38:.16;c.fillStyle=s.col;c.fillRect(x0,top,x1-x0,bot-top);c.globalAlpha=1;c.strokeStyle=s.col;c.lineWidth=1;
+      if(bit){c.beginPath();c.moveTo(x0,top+.5);c.lineTo(x1,top+.5);c.stroke();}else c.strokeRect(x0+.5,top+.5,x1-x0-1,bot-top-1);}
+    if(bit&&!(s.sig.vals&&s.sig.vals.size))return;const tx=txt(v),w=c.measureText(tx).width,cl0=Math.max(x0,L),cl1=Math.min(x1,R);
+    if(w+8<=cl1-cl0){c.fillStyle=ink;c.fillText(tx,(cl0+cl1-w)/2,(top+bot)/2+.5);}};
+  let t0=s.t[a],v0=s.v[a];
+  for(let i=a+1;i<b;i++){const v=s.v[i];if(v!==v0){seg(t0,s.t[i],v0);t0=s.t[i];v0=v;}}
+  seg(t0,s.t[b-1],v0);flush();c.textBaseline='alphabetic';c.restore();}
 /* カーソル A・B と区間統計 */
 function valAt(s,t){const k=bs(s.t,t+1e-12)-1;return k>=0?s.v[k]:null;} // t 時点の値（直前のサンプルを保持）
 function fmtV(s,v){const tx=s.sig.vals&&s.sig.vals.get(Math.round((v-s.sig.offset)/s.sig.factor));return fmtNum(v)+(s.unit?' '+s.unit:'')+(tx?` (${tx})`:'');}
 function rangeStat(s,a,b){const i0=bs(s.t,a),i1=bs(s.t,b+1e-12);let mn=Infinity,mx=-Infinity,sum=0;for(let i=i0;i<i1;i++){const v=s.v[i];if(v<mn)mn=v;if(v>mx)mx=v;sum+=v;}const n=i1-i0;return n?{n,mn,mx,avg:sum/n}:{n:0};}
 const f6=v=>fmtNum(+v.toPrecision(6));
 function gStatRows(){const a=Math.min(G.cur,G.cur2),b=Math.max(G.cur,G.cur2);
-  return G.ser.map(s=>{const va=valAt(s,G.cur),vb=valAt(s,G.cur2),r=rangeStat(s,a,b);
+  return gVis().map(s=>{const va=valAt(s,G.cur),vb=valAt(s,G.cur2),r=rangeStat(s,a,b);
     return{s,va,vb,d:va!=null&&vb!=null?vb-va:null,...r};});}
 const gsHead=()=>LANG==='en'?['Signal','Unit','Value at A','Value at B','Δ (B−A)','Min (A–B)','Max (A–B)','Mean (A–B)','Samples (A–B)']:['信号','単位','A の値','B の値','Δ (B−A)','区間の最小','区間の最大','区間の平均','区間の件数'];
-function renderGStat(){const el=$('#gstat'),sy=el.scrollTop,on=!!(S&&G.ser.length&&G.cur!=null&&G.cur2!=null);el.hidden=!on;if(!on){el.innerHTML='';return;}
+function renderGStat(){const el=$('#gstat'),sy=el.scrollTop,on=!!(S&&gVis().length&&G.cur!=null&&G.cur2!=null);el.hidden=!on;if(!on){el.innerHTML='';return;}
   const a=Math.min(G.cur,G.cur2),b=Math.max(G.cur,G.cur2),dt=b-a,rows=gStatRows(),o=v=>v==null?'—':f6(v);
   el.innerHTML=`<div class="gsh"><span>${$t('カーソル','Cursors')} <b class="ca">A ${G.cur.toFixed(6)} s</b></span><span><b class="cb">B ${G.cur2.toFixed(6)} s</b></span><span>Δt <b>${dt>0?fmtDur(dt):'0'}</b>${dt>0?`${$t('（',' (')}1/Δt <b>${f6(1/dt)} Hz</b>${$t('）',')')}`:''}</span><span class="sp"></span><button class="sm" id="gsCopy">${$t('表をコピー','Copy table')}</button><button class="sm" id="gsClr">${$t('B を消す','Clear B')}</button></div>
   <table class="st"><thead><tr>${gsHead().map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr><td><i style="background:${r.s.col}"></i>${esc(r.s.label)}</td><td>${esc(r.s.unit)}</td><td class="r">${r.va==null?'—':esc(fmtV(r.s,r.va))}</td><td class="r">${r.vb==null?'—':esc(fmtV(r.s,r.vb))}</td><td class="r">${o(r.d)}</td><td class="r">${r.n?o(r.mn):'—'}</td><td class="r">${r.n?o(r.mx):'—'}</td><td class="r">${r.n?o(r.avg):'—'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table>`;
@@ -944,7 +1005,7 @@ function drawOv(col){
   const {W,L,R}=G.geo,H=30,c=canv($('#gov'),W,H),f0=S.t[0],f1=Math.max(S.t[S.n-1],f0+1e-9),XF=t=>L+(t-f0)/(f1-f0)*(R-L);
   G.ovgeo={L,R,f0,f1};
   c.fillStyle=col.ln;c.fillRect(L,3,R-L,H-6);c.fillStyle=col.mu;c.font='11.5px Inter,sans-serif';c.fillText($t('全体','All'),8,19);
-  const s=G.ser[0],N=Math.max(1,Math.round(R-L));
+  const s=gVis()[0],N=Math.max(1,Math.round(R-L));
   if(s&&s.t.length){
     if(!G.ovc||G.ovc.s!==s||G.ovc.N!==N||G.ovc.f0!==f0||G.ovc.f1!==f1){const lo=new Float64Array(N).fill(Infinity),hi=new Float64Array(N).fill(-Infinity);let mn=Infinity,mx=-Infinity;
       for(let i=0;i<s.t.length;i++){const p=Math.min(N-1,Math.max(0,Math.floor((s.t[i]-f0)/(f1-f0)*N))),v=s.v[i];if(v<lo[p])lo[p]=v;if(v>hi[p])hi[p]=v;if(v<mn)mn=v;if(v>mx)mx=v;}
@@ -970,7 +1031,9 @@ gc.addEventListener('pointermove',e=>{if(!G.ser.length)return;
   gc.style.cursor=nearCur(e.offsetX)?'ew-resize':'crosshair';});
 gc.addEventListener('pointercancel',()=>{G.cdrag=null;G.drag=null;drawG();});
 gc.addEventListener('pointerup',e=>{if(G.cdrag){G.cdrag=null;drawG();return;}if(!G.drag)return;const d=G.drag;G.drag=null;if(Math.abs(d.x1-d.x0)>5){const a=tOf(Math.min(d.x0,d.x1)),b=tOf(Math.max(d.x0,d.x1));G.v0=a;G.v1=b;}else{G.cur=tOf(e.offsetX);$('#fJump').value=G.cur.toFixed(6);}drawG();});
-gc.addEventListener('wheel',e=>{if(!G.ser.length)return;e.preventDefault();const t=tOf(e.offsetX),k=e.deltaY>0?1.25:0.8;G.v0=t-(t-G.v0)*k;G.v1=t+(G.v1-t)*k;drawG();},{passive:false});
+gc.addEventListener('wheel',e=>{if(!G.ser.length)return;e.preventDefault();
+  if(e.ctrlKey){const b=G.lane||G.geo.LH;setLane(Math.max(36,Math.min(300,Math.round(b*(e.deltaY>0?.87:1.15)))));return;} // Ctrl＋ホイールで段の高さ
+ const t=tOf(e.offsetX),k=e.deltaY>0?1.25:0.8;G.v0=t-(t-G.v0)*k;G.v1=t+(G.v1-t)*k;drawG();},{passive:false});
 gc.addEventListener('dblclick',()=>{fitAll();drawG();});
 $('#gFit').onclick=()=>{fitAll();drawG();};
 const gov=$('#gov'),tOv=x=>{const o=G.ovgeo;return o.f0+(x-o.L)/(o.R-o.L)*(o.f1-o.f0);},inFrame=x=>{const o=G.ovgeo,XF=t=>o.L+(t-o.f0)/(o.f1-o.f0)*(o.R-o.L);return x>=XF(G.v0)-4&&x<=XF(G.v1)+4;};
@@ -1092,7 +1155,7 @@ const detHint=()=>S?$t('行を選択すると、DBCデコード結果とビッ�
   :$t('「ログを開く」で .asc / .blf を選ぶか、画面にドラッグ＆ドロップしてください。DBC/ARXMLは「DB管理」から追加し、チャネルを割り当てられます。','Click "Open log" to pick an .asc / .blf file, or drag and drop it onto the page. Add DBC/ARXML files in "DB manager" and assign them to channels.');
 const extHint=()=>$t('29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。','Shows only frames with 29-bit IDs. Each ID is split in J1939 form (priority, PGN, destination DA, source SA). For diagnostic IDs such as 18DAxxyy, DA is the target address and SA the source address. PGN/SA/DA take comma-separated hex values.');
 const diagHint=()=>$t('行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。','Select a row to see the whole payload. ISO-TP supports normal addressing (SF/FF/CF, and the CAN FD SF/FF escape lengths). The response time is measured from the latest matching request with the same SID; after NRC 78 it runs until the final response.');
-const I18N={"ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit.", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
+const I18N={"ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小・収める」か、グラフ上で Ctrl＋ホイールで変えられます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S / Fit\" at the top, or with Ctrl+wheel on the graph.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit.", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
 const ORIG=new WeakMap(); // 英語にした場所の元の日本語（日本語に戻すときは、ここにある場所だけを戻す）
 const DYN=new Set(['info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
 function applyStatic(){const en=LANG==='en';

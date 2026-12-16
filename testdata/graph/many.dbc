@@ -1,0 +1,31 @@
+VERSION ""
+
+BO_ 512 Powertrain: 8 ECU
+ SG_ VehSpeed : 0|16@1+ (0.01,0) [0|300] "km/h" Vector__XXX
+ SG_ EngRpm : 16|16@1+ (0.25,0) [0|8000] "rpm" Vector__XXX
+ SG_ Throttle : 32|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ CoolantT : 40|8@1+ (1,-40) [-40|215] "degC" Vector__XXX
+ SG_ OilP : 48|8@1+ (0.05,0) [0|12] "bar" Vector__XXX
+ SG_ Torque : 56|8@1+ (2,-100) [-100|400] "Nm" Vector__XXX
+BO_ 528 Body: 8 ECU
+ SG_ Gear : 0|4@1+ (1,0) [0|15] "" Vector__XXX
+ SG_ Brake : 4|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ DoorFL : 5|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ DoorFR : 6|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ Ignition : 7|1@1+ (1,0) [0|1] "" Vector__XXX
+ SG_ TurnSig : 8|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ Wiper : 10|2@1+ (1,0) [0|3] "" Vector__XXX
+ SG_ DriveMode : 12|3@1+ (1,0) [0|7] "" Vector__XXX
+BO_ 544 Chassis: 8 ECU
+ SG_ Steer : 0|16@1- (0.1,0) [-780|780] "deg" Vector__XXX
+ SG_ YawRate : 16|16@1- (0.01,0) [-100|100] "deg/s" Vector__XXX
+ SG_ LatAcc : 32|8@1- (0.1,0) [-12|12] "m/s2" Vector__XXX
+ SG_ BattV : 40|8@1+ (0.1,0) [0|25] "V" Vector__XXX
+ SG_ Fuel : 48|8@1+ (0.5,0) [0|100] "%" Vector__XXX
+ SG_ AbsActive : 56|1@1+ (1,0) [0|1] "" Vector__XXX
+
+VAL_ 528 Gear 0 "P" 1 "R" 2 "N" 3 "D" 4 "S" ;
+VAL_ 528 Brake 0 "OFF" 1 "ON" ;
+VAL_ 528 TurnSig 0 "Off" 1 "Left" 2 "Right" 3 "Hazard" ;
+VAL_ 528 Wiper 0 "Off" 1 "Int" 2 "Low" 3 "High" ;
+VAL_ 528 DriveMode 0 "Eco" 1 "Normal" 2 "Sport" 3 "Snow" ;
