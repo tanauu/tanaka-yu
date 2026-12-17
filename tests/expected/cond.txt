@@ -1,0 +1,41 @@
+VehSpeed > 100                               | 成立 1 回 · 計 6.440 s | 1,030 / 4,800 件
+VehSpeed > 100 and Brake == 0                | 成立 2 回 · 計 4.140 s | 662 / 4,800 件
+VehSpeed>100 && Brake==OFF                   | 成立 2 回 · 計 4.140 s | 662 / 4,800 件
+Gear == D                                    | 成立 1 回 · 計 21.000 s | 3,360 / 4,800 件
+gear = d                                     | 成立 1 回 · 計 21.000 s | 3,360 / 4,800 件
+Gear != P and Gear != D                      | 成立 2 回 · 計 5.000 s | 800 / 4,800 件
+(VehSpeed>50 or EngRpm<1000) and !AbsActive  | 成立 4 回 · 計 17.420 s | 2,789 / 4,800 件
+not (VehSpeed <= 100)                        | 成立 1 回 · 計 6.440 s | 1,030 / 4,800 件
+DoorFL                                       | 成立 1 回 · 計 2.900 s | 464 / 4,800 件
+Powertrain.VehSpeed >= 110                   | 成立 1 回 · 計 140.0 ms | 23 / 4,800 件
+VehSpeed > 0x6E                              | 一度も成り立ちません | 0 / 4,800 件
+Gear == X                                    | 「X」は Gear の値として読めません（使える値: P, R, N, D, S） | 4,800 / 4,800 件
+Foo > 1                                      | 信号「Foo」が見つかりません | 4,800 / 4,800 件
+Speed > 1                                    | 信号「Speed」が見つかりません（候補: VehSpeed） | 4,800 / 4,800 件
+VehSpeed >                                   | 「>」の後に値がありません | 4,800 / 4,800 件
+VehSpeed > 100 )                             | 余分な語: ) | 4,800 / 4,800 件
+(VehSpeed > 1                                | 「)」がありません | 4,800 / 4,800 件
+> 3                                          | 信号名がありません（「>」の前） | 4,800 / 4,800 件
+                                             |  | 4,800 / 4,800 件
+first rows: 4.640000 4.642000 4.650000
+#fcNext 1 / 2 回目 · 4.640000 s から 4.061 s | 時刻へ 4.640000
+#fcNext 2 / 2 回目 · 11.001000 s から 79.0 ms | 時刻へ 11.001000
+#fcNext この後に成立区間はありません | 時刻へ 11.001000
+#fcPrev 1 / 2 回目 · 4.640000 s から 4.061 s | 時刻へ 4.640000
+with ID 210: 41 / 4,800 件
+graph nav shown: true | title: VehSpeed > 100 and Brake == 0 · 成立 2 回 · 計 4.140 s
+cursor A: 0.041045 | range 0.000 〜 1.000
+#gcNext 1 / 2 回目 · 4.640000 s から 4.061 s | 4.390 〜 5.390
+#gcNext 2 / 2 回目 · 11.001000 s から 79.0 ms | 10.751 〜 11.751
+#gcNext この後に成立区間はありません | 10.751 〜 11.751
+#gcPrev 1 / 2 回目 · 4.640000 s から 4.061 s | 4.390 〜 5.390
+EN: true 2× · total 4.140 s
+EN Foo > 1                                      | Signal "Foo" not found | 4,800 / 4,800 frames
+EN Gear == X                                    | "X" is not a value of Gear (values: P, R, N, D, S) | 4,800 / 4,800 frames
+after reload: true 1× · total 6.440 s | 1,030 / 4,800 frames
+speed > 10                                   | 成立 1 回 · 計 8.450 s | 54 / 60 件
+VehicleSpeed.speed > 10 and gear == D        | 成立 1 回 · 計 1.000 s | 10 / 60 件
+DoorFL == Open                               | 成立 5 回 · 計 1.250 s | 15 / 60 件
+BattVolt >= 12.6                             | 成立 1 回 · 計 6.300 s | 32 / 60 件
+VehicleInfo.Temp.Temp > 20                   | 成立 1 回 · 計 5.250 s | 22 / 60 件
+page errors: none
