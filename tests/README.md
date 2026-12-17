@@ -1,6 +1,6 @@
 # 回帰テスト
 
-`CAN_log_analyzer_v2.1.html` を実際にブラウザ（Chromium）で開いてログや DB を読み込み、表示や計算の結果を
+`CAN_log_analyzer_v2.2.html` を実際にブラウザ（Chromium）で開いてログや DB を読み込み、表示や計算の結果を
 `tests/expected/*.txt`（正解）と比べます。ツールを直したあとに実行して、ほかの機能が壊れていないかを確かめます。
 
 ## 準備（初回だけ）

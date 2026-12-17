@@ -12,7 +12,7 @@ ASC の Ethernet 行の書式は、実機の CANoe / CANalyzer の出力で確�
 
 ## 手順
 
-1. `CAN_log_analyzer_v2.1.html` を開き、「DB管理」で `eth.arxml` を追加する。「9 件の Ethernet 定義」と出れば読めている。
+1. `CAN_log_analyzer_v2.2.html` を開き、「DB管理」で `eth.arxml` を追加する。「9 件の Ethernet 定義」と出れば読めている。
 2. 「ログを開く」で `eth.blf`（または `eth.asc`）を読み込む。
 3. 「Ethernet」タブを開き、上の「フレーム / SOME/IP / DoIP」で表示を切り替える。
 
