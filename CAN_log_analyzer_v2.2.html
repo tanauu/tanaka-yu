@@ -297,7 +297,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .dbr b{word-break:break-all}
 #ldp{position:fixed;top:58px;right:16px;width:420px;max-width:calc(100vw - 32px);background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:10px 12px;z-index:11;font-size:12.5px}
 #ldp .ldh{display:flex;gap:8px;justify-content:space-between;margin-bottom:6px}#ldp .ldh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ldp .ldbar{height:6px;border-radius:3px;background:var(--ln);overflow:hidden}#ldp .ldbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#ldp .ldbar{height:6px;border-radius:3px;background:var(--ln);overflow:hidden}#ldp .ldbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}#ldp .ldbar.ind i{width:30%;transition:none;animation:ldind 1.2s linear infinite}@keyframes ldind{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
 #ldp .ldi{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:7px;color:var(--mu);font-variant-numeric:tabular-nums}#ldp .ldi button{flex:none;white-space:nowrap}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10223a;color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:10;font-size:13px}
 .det h2{font:600 18px/1.1 Outfit,Inter;margin:0 0 4px}
@@ -925,8 +925,15 @@ function diagDecode(S,ranges,opts={}){
 }
 
 // ---------- ARXML (AUTOSAR 3.x / 4.x CAN) ----------
-function parseARXML(text){
+/* ARXML は段階ごとに yield する（{ph:'xml'} XML の解析前、{ph:'idx'} 参照の整理前、{ph:'def',i,n} 定義を 1 つ取り出すごと）。
+   parseARXML は一気に、parseARXMLAsync は進み具合を知らせながら画面を止めずに読む */
+function parseARXML(text){const g=arxmlGen(text);for(;;){const r=g.next();if(r.done)return r.value;}}
+async function parseARXMLAsync(text,onProg){const g=arxmlGen(text);let last=0;
+  for(;;){const r=g.next();if(r.done)return r.value;const v=r.value,now=Date.now();
+    if(v.ph!=='def'||now-last>40||v.i===v.n){onProg&&onProg(v);await(v.ph==='def'?tick():new Promise(res=>requestAnimationFrame(()=>setTimeout(res,0))));last=Date.now();}}} // XML の解析の前は描画を待つ（解析中は画面が止まるため）
+function* arxmlGen(text){
   const B=new Map(),st={frames:0,dup:0,container:0,groups:0,contained:0,noHid:0};
+  yield{ph:'xml'};
   const doc=new DOMParser().parseFromString(text,'application/xml');
   if(doc.getElementsByTagName('parsererror').length)throw new Error($t('ARXMLのXML解析に失敗しました','Failed to parse the ARXML (XML error)'));
   const kid=(e,n)=>{if(!e)return null;for(const c of e.children)if(c.localName===n)return c;return null;};
@@ -934,6 +941,7 @@ function parseARXML(text){
   const desc=(e,n)=>e?e.getElementsByTagNameNS('*',n)[0]||null:null;
   const tx=e=>e?e.textContent.trim():null;
   const num=e=>{const s=tx(e);if(s==null||s==='')return NaN;const v=Number(s);return isNaN(v)?parseFloat(s):v;};
+  yield{ph:'idx'};
   const P=new Map();
   (function walk(el,path){for(const c of el.children){let p=path;const sn=kid(c,'SHORT-NAME');if(sn){p=path+'/'+sn.textContent.trim();P.set(p,c);}walk(c,p);}})(doc.documentElement,'');
   let byTail=null;
@@ -982,7 +990,8 @@ function parseARXML(text){
         cont.pdus.set(hid,{name:pn,sigs:tmp});st.contained++;}}
     else for(const mp of all(pdu,'I-SIGNAL-TO-I-PDU-MAPPING'))loadSig(mp,off,muxVal,sigs);
   };
-  for(const ft of all(doc,'CAN-FRAME-TRIGGERING')){
+  const FTS=all(doc,'CAN-FRAME-TRIGGERING'),HIDS=all(doc,'HEADER-ID'),DPS=all(doc,'SOMEIP-SERVICE-INTERFACE-DEPLOYMENT'),NDEF=FTS.length+HIDS.length+DPS.length;let iDef=0;
+  for(const ft of FTS){yield{ph:'def',i:++iDef,n:NDEF};
     const id=num(kid(ft,'IDENTIFIER'));if(isNaN(id))continue;
     const ext=tx(kid(ft,'CAN-ADDRESSING-MODE'))==='EXTENDED'||id>0x7FF;
     const fr=ref(kid(ft,'FRAME-REF'));if(!fr)continue;
@@ -995,7 +1004,7 @@ function parseARXML(text){
   }
   // Ethernet: SoAd の PDU（ヘッダーID → I-PDU の信号）と、SOME/IP のサービス定義（サービスID・メソッド/イベントID → データ型）
   const EM=new Map(),est={pdus:0,svc:0,unk:0};
-  for(const h of all(doc,'HEADER-ID')){const pe=h.parentElement,pr=pe&&kid(pe,'PDU-TRIGGERING-REF'),hid=num(h);if(!pr||isNaN(hid))continue;
+  for(const h of HIDS){yield{ph:'def',i:++iDef,n:NDEF};const pe=h.parentElement,pr=pe&&kid(pe,'PDU-TRIGGERING-REF'),hid=num(h);if(!pr||isNaN(hid))continue;
     const pt=ref(pr),ip=pt&&ref(kid(pt,'I-PDU-REF'));if(!ip||EM.has(hid>>>0))continue;const sigs=[],g0=st.groups;loadPdu(ip,0,null,sigs,0,null);est.groups=(est.groups||0)+st.groups-g0;
     EM.set(hid>>>0,{kind:'pdu',name:name(ip),sigs,plen:num(kid(ip,'LENGTH'))});est.pdus++;}
   const dtm=new Map();for(const m of all(doc,'DATA-TYPE-MAP')){const a=ref(kid(m,'APPLICATION-DATA-TYPE-REF')),i=ref(kid(m,'IMPLEMENTATION-DATA-TYPE-REF'));if(a&&i)dtm.set(a,i);}
@@ -1035,7 +1044,7 @@ function parseARXML(text){
   const lfFor=el=>(el&&LFM.get(el))||GLF||undefined;
   est.lf=GLF?{...GLF}:null;est.lfMap=LFM.size;est.lfKinds=lfU.size;
   const addSvc=(id,d)=>{id=id>>>0;if(!EM.has(id)){EM.set(id,d);est.svc++;}};
-  for(const dp of all(doc,'SOMEIP-SERVICE-INTERFACE-DEPLOYMENT')){const sid=num(kid(dp,'SERVICE-INTERFACE-ID'));if(isNaN(sid))continue;
+  for(const dp of DPS){yield{ph:'def',i:++iDef,n:NDEF};const sid=num(kid(dp,'SERVICE-INTERFACE-ID'));if(isNaN(sid))continue;
     const si=ref(kid(dp,'SERVICE-INTERFACE-REF')),sn=(si&&name(si))||name(dp);
     const ev=(eid,nm,t,el)=>{if(isNaN(eid))return;addSvc(sid*65536+(eid|0x8000),{kind:'svc',name:`${sn}.${nm}`,req:[{name:nm,t}],resp:null,lf:lfFor(el)});}; // イベントIDは最上位ビットを立てて送られる
     for(const e of all(dp,'SOMEIP-EVENT-DEPLOYMENT')){const v=ref(kid(e,'EVENT-REF'));ev(num(kid(e,'EVENT-ID')),(v&&name(v))||name(e),tdOf(v&&ref(kid(v,'TYPE-TREF'))),v);}
@@ -1800,12 +1809,12 @@ function afterLoad(){
 let LD=null;
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(b>=1e8?0:1)+' MB';
 function ldShow(L,p,S){const now=performance.now();if(p!=null&&now-L.ui<120&&p<1)return;L.ui=now;
-  const el=$('#ldp');el.hidden=false;$('#ldName').textContent=L.name;const sz=L.size;
+  const el=$('#ldp');el.hidden=false;$('#ldBar').parentElement.classList.remove('ind');$('#ldName').textContent=L.name;const sz=L.size;
   if(p==null){$('#ldPct').textContent='';$('#ldBar').style.width='100%';$('#ldInfo').textContent=$t('集計しています…','Building tables…');$('#ldCancel').hidden=true;return;}
   $('#ldCancel').hidden=false;$('#ldPct').textContent=Math.round(p*100)+'%';$('#ldBar').style.width=(p*100).toFixed(1)+'%';prog(p);
   const el2=(now-L.t0)/1000,rate=el2>0.3?p*sz/el2:0,eta=rate>0?(1-p)*sz/rate:NaN,n=S?S.n+(S.eth?S.eth.n:0):0;
   $('#ldInfo').textContent=`${fmtMB(p*sz)} / ${fmtMB(sz)} · ${n.toLocaleString()} ${$t('件','frames')}`+(rate?` · ${fmtMB(rate)}/s`:'')+(isFinite(eta)&&el2>1?` · ${$t('残り','left')} ${eta<60?Math.ceil(eta)+$t(' 秒',' s'):Math.ceil(eta/60)+$t(' 分',' min')}`:'');}
-function ldCancel(){if(LD&&!LD.done)LD.abort=true;}
+function ldCancel(){if(LD&&!LD.done)LD.abort=true;if(LDB&&!LDB.done)LDB.abort=true;}
 async function loadLog(f){
   if(LD)LD.abort=true; // 読み込み中に別のファイルを開いたら、前のほうは中止
   const L=LD={name:f.name,size:f.size||1,t0:performance.now(),ui:0,abort:false,done:false};
@@ -1819,23 +1828,46 @@ async function loadLog(f){
     const ne=S.eth?S.eth.n:0;toast((!S.n&&ne?$t(`Ethernet ${ne.toLocaleString()} 件を ${sec} 秒で読込`,`Loaded ${ne.toLocaleString()} Ethernet frames in ${sec} s`):$t(`${n} 件を ${sec} 秒で読込`,`Loaded ${n} frames in ${sec} s`)+(ne?$t(`（Ethernet ${ne.toLocaleString()} 件）`,` (Ethernet ${ne.toLocaleString()})`):''))+(S.meta.skipped?$t(` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay等）`,` / skipped ${S.meta.skipped} unsupported objects (LIN/FlexRay etc.)`):'')+(S.meta.ethBad?$t(` / 読めない Ethernet 行 ${S.meta.ethBad} 件`,` / ${S.meta.ethBad} unreadable Ethernet lines`):'')+(S.meta.ethTxrq?$t(` / Ethernet の送信要求 ${S.meta.ethTxrq} 件は除外`,` / excluded ${S.meta.ethTxrq} Ethernet transmit requests`):'')+(S.meta.txrq?$t(` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`,` / excluded ${S.meta.txrq} transmit requests (TxRq)`):''));}
   catch(e){if(e.name==='AbortError'){if(LD===L)toast(S?$t(`${f.name} の読み込みを中止しました（前のログのまま）`,`Loading ${f.name} was cancelled (the previous log is kept)`):$t(`${f.name} の読み込みを中止しました`,`Loading ${f.name} was cancelled`));}
     else{console.error(e);toast($t('読込エラー: ','Load error: ')+e.message);}}
-  finally{L.done=true;if(LD===L){LD=null;prog(null);$('#ldp').hidden=true;}}
+  finally{L.done=true;if(LD===L){LD=null;prog(null);if(!LDB)$('#ldp').hidden=true;}}
 }
 $('#ldCancel').onclick=ldCancel;
 const chKey=n=>'canla-ch:'+n;
 function savedCh(n){try{const v=localStorage.getItem(chKey(n));return v==null?null:+v;}catch(e){return null;}}
 function addDb(name,map,ch,eth){DBS.push(eth?{name,map,ch,eth}:{name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
-async function loadDbc(files){dropSample();let n=0,notes=[],multi=false;
-  for(const f of files){try{const txt=await readText(f);
-    if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
+/* DB（ARXML・DBC）の読み込み: 段階（ファイル → XML の解析 → 参照の整理 → 定義の取り出し）と、取り出しの % を表示。
+   中止すると何も追加しない（全部読み終えてからまとめて追加する） */
+let LDB=null;
+function ldDb(L,stage,p,extra,canCancel=true){const now=performance.now();if(p!=null&&p<1&&now-L.ui<100)return;L.ui=now;
+  $('#ldp').hidden=false;$('#ldName').textContent=L.name+(L.nf>1?$t(`（${L.k} / ${L.nf} ファイル目）`,` (file ${L.k} of ${L.nf})`):'');
+  const bar=$('#ldBar');bar.parentElement.classList.toggle('ind',p==null);bar.style.width=p==null?'':(p*100).toFixed(1)+'%';
+  $('#ldPct').textContent=p==null?'':Math.round(p*100)+'%';$('#ldInfo').textContent=stage+(extra?' · '+extra:'');$('#ldCancel').hidden=!canCancel;}
+const paint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
+async function loadDbc(files){files=[...files];if(!files.length)return;
+  if(LDB&&!LDB.done){toast($t('DB を読み込み中です。終わるか中止してから追加してください','A DB is being loaded. Wait for it or cancel it first'));return;}
+  const L=LDB={name:'',k:0,nf:files.length,ui:0,abort:false,done:false},adds=[],notes=[];let multi=false;
+  const chk=()=>{if(L.abort){const e=new Error('aborted');e.name='AbortError';throw e;}};
+  try{
+    for(const f of files){L.k++;L.name=f.name;L.ui=0;chk();
+      try{ldDb(L,$t('ファイルを読み込み中','Reading the file'),null,fmtMB(f.size));await paint();chk();
+        const txt=await readText(f);chk();
+        if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){
+          const r=await parseARXMLAsync(txt,v=>{chk();
+            if(v.ph==='xml')ldDb(L,$t('XML を解析中','Parsing the XML'),null,fmtMB(f.size));
+            else if(v.ph==='idx')ldDb(L,$t('参照を整理中','Indexing references'),null);
+            else ldDb(L,$t('定義を取り出し中','Extracting definitions'),v.i/v.n,`${v.i.toLocaleString()} / ${v.n.toLocaleString()}`);});
+          chk();if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
       if(r.buses.length>1)multi=true;
-      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}
-      if(r.eth&&r.eth.size){r.eth.est=r.st.eth;addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth);n++;} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
+      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);});}
+      if(r.eth&&r.eth.size){r.eth.est=r.st.eth;adds.push(()=>addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth));} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
       if(r.st.eth&&r.st.eth.unk)notes.push($t(`型が分からない SOME/IP のデータ ${r.st.eth.unk} 件`,`${r.st.eth.unk} SOME/IP data types could not be resolved`));}
-    else{const nm=f.name,sc=savedCh(nm);addDb(nm,parseDBC(txt),sc!=null?sc:0);n++;}}
-    catch(e){console.error(e);toast(f.name+': '+e.message);}}
-  dbChanged();openDbPanel();
-  toast($t(`DB ${n} 件追加`,`Added ${n} DB(s)`)+(multi?$t(' / ARXMLのバスごとにChを割り当ててください',' / assign a channel to each ARXML bus'):'')+(notes.length?' / '+notes.join(' / '):''));}
+        else{ldDb(L,$t('DBC を解析中','Parsing the DBC'),null);await paint();chk();const m=parseDBC(txt),nm=f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,m,sc!=null?sc:0);});}}
+      catch(e){if(e.name==='AbortError')throw e;console.error(e);notes.push(f.name+': '+e.message);}}
+    L.done=true;if(adds.length){dropSample();for(const a of adds)a();}
+    if(S){ldDb(L,$t('ログに反映中','Applying to the log'),null,'',false);await paint();}
+    dbChanged();openDbPanel();
+    toast($t(`DB ${adds.length} 件追加`,`Added ${adds.length} DB(s)`)+(multi?$t(' / ARXMLのバスごとにChを割り当ててください',' / assign a channel to each ARXML bus'):'')+(notes.length?' / '+notes.join(' / '):''));}
+  catch(e){if(e.name!=='AbortError')throw e;toast($t('DB の読み込みを中止しました（何も追加していません）','Loading the DB was cancelled (nothing was added)'));}
+  finally{L.done=true;if(LDB===L){LDB=null;if(!LD)$('#ldp').hidden=true;}}}
 function dbChanged(){EFF.clear();$('#nDb').textContent=DBS.length;if(!S)return;
   COND.dirty=!!COND.src;buildStats();applyFilter();buildExt();runEth();xSel=-1;filtEth();$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;fillGraphSel();
   $('#info').querySelectorAll('span').forEach(sp=>{if(sp.textContent.startsWith('DB '))sp.innerHTML=`DB <b>${DBS.length}</b>`;});
@@ -1863,7 +1895,7 @@ $('#dbp').addEventListener('click',e=>{if(e.target.id==='dbp'||e.target.id==='db
   if(b.dataset.x!=null){DBS.splice(+b.dataset.x,1);dbChanged();}
   else if(b.dataset.u!=null){const j=+b.dataset.u;if(j>0){[DBS[j-1],DBS[j]]=[DBS[j],DBS[j-1]];dbChanged();}}});
 $('#dbp').addEventListener('change',e=>{const c=e.target.dataset.c;if(c==null)return;const d=DBS[+c];d.ch=+e.target.value;try{localStorage.setItem(chKey(d.name),d.ch);}catch(er){}dbChanged();});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(LD&&!LD.done){ldCancel();return;}$('#dbp').style.display='none';}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(LD&&!LD.done||LDB&&!LDB.done){ldCancel();return;}$('#dbp').style.display='none';}});
 $('#bOpen').onclick=()=>$('#iLog').click();$('#bDbc').onclick=openDbPanel;
 $('#iLog').onchange=e=>{if(e.target.files[0])loadLog(e.target.files[0]);e.target.value='';};
 $('#iDbc').onchange=e=>{if(e.target.files.length)loadDbc([...e.target.files]);e.target.value='';};

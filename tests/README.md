@@ -45,6 +45,7 @@ npm test
 | `lenfield` | SOME/IP の長さフィールドの大きさ：ARXML の変換設定（設定なし・1 種類だけ・2 種類＋要素ごとの割り当て）どおりに作ったデータを読めること、構造体の長さフィールドによる読み飛ばし、共用体、DB管理の表示（日本語・英語） | `data/lf_*.arxml` |
 | `reassembly` | 組み立て：SOME/IP-TP（順不同・欠け、TP の応答の応答時間）、TCP をまたぐ SOME/IP（再送・欠けのあとの読み直し）、IPv4・IPv6 のフラグメント（順不同・欠け）。タブの表示、詳細、「未解読の内訳」 | `gen/eth_asm.py` → `testdata/ethernet/reassembly.asc` |
 | `loading` | 読み込みの進み具合と中止：約 30 MB の ASC を作り、途中で「中止」・Esc・別のファイルを開く。中止したら前のログのまま、最後まで読めば件数が合うこと | テスト内で作る |
+| `dbload` | DB（ARXML・DBC）の読み込みの表示と中止：フレーム 4,000 個の ARXML を作り、段階（ファイル → XML の解析 → 参照の整理 → 定義の取り出し）と % が出ること、複数ファイルの「n / m ファイル目」、中止すると何も追加しないこと、画面を止めずに読んだ結果が一気に読んだ結果と同じこと | テスト内で作る |
 | `cond` | 信号の条件：成り立つ区間の数と長さ（ASC から別に計算した値と一致することを確認済み）、トレースの絞り込み、前後への移動、書き間違いの知らせ方、Ethernet の信号 | `testdata/graph`、`testdata/ethernet` |
 | `container` | Container PDU の詳細表示と、グラフの各信号の値（別に計算した正解 `data/cont_exp.json` と比べる）。ARXML を分けたときの読み込み | `testdata/container`、`data/*.arxml` |
 | `graph` | 範囲バー、2本カーソルと区間統計（ASC から計算した値も並べて出す）、段の高さ、表示中リストの操作、信号の検索 | `data/long.*`、`testdata/graph` |
