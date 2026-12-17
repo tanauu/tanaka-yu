@@ -1,0 +1,9 @@
+empty csv: グラフに信号がありません
+range csv: long_graph_10.000-12.000.csv 201 rows | matches ASC
+png: long_graph_10.000-12.000.png png=true 980x420 | width = canvas width x dpr: true
+cursor csv: long_graph_10.5219-11.3816.csv 86 rows | matches ASC
+png with cursor table: png=true 980x531 | taller than without: true
+menu csv same: true
+menu png: png=true
+header after hiding: time_s,Engine.Speed [km/h],Engine.Rpm [rpm]
+page errors: none
