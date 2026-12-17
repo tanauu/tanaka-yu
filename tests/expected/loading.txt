@@ -1,0 +1,7 @@
+small: 26 件を N 秒で読込 / 送信要求(TxRq) 1 件は除外 | 26 / 26 件
+panel: big.asc | % in 5..99: true | cancel shown: true | info shape: true
+cancel button: big.asc の読み込みを中止しました（前のログのまま） | 26 / 26 件 | panel hidden: true
+escape: big.asc の読み込みを中止しました（前のログのまま） | 26 / 26 件
+other file: 10 件を N 秒で読込 | 10 / 10 件
+full: 500,000 件を N 秒で読込 | 500,000 / 500,000 件 | panel hidden: true
+page errors: none
