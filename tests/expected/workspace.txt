@@ -1,0 +1,54 @@
+first start: (no banner)
+--- work
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 1,482 / 3,000 件
+graph: ⋮⋮ Engine.Speed 線 × / (hidden) ⋮⋮ Engine.Rpm 線 × / ⋮⋮ Ch1 バス負荷 線 × / ⋮⋮ Engine.Flag 線 ×
+range: 10.000 〜 12.000
+cursors: カーソル A 10.521930 s B 11.166667 s Δt 644.7 ms（1/Δt 1.55102 Hz） 表をコピー B を消す
+work file: long_work.json | log long.asc | files many.dbc 1400, long.dbc 188 | dbs many.dbc ch0, long.dbc ch1 | signals 4
+reopen: 前回の作業があります (date) DB 2 件（many.dbc ほか）・グラフの信号 4 件・フィルタ 4 項目・ログ long.asc 復元 破棄
+reopen (en): Your previous work is saved (date) 2 DB(s) (many.dbc and more), 4 graph signal(s), 4 filter field(s), log long.asc Restore Discard
+restore: DB 2 件とフィルタを復元しました。ログ long.asc を開くと、グラフの信号と表示範囲も戻ります
+after restore: ログを開くと、残りの作業を復元します long.asc を開くと、グラフの信号 4 件と表示範囲が戻ります（別のログでも信号は戻ります） ログを開く ×
+--- restored before the log
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 
+graph: 
+range:  〜 
+cursors: none
+log: 3,000 件を N 秒で読込 / 作業を復元（グラフの信号 4 件）
+--- restored
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 1,482 / 3,000 件
+graph: ⋮⋮ Engine.Speed 線 × / (hidden) ⋮⋮ Engine.Rpm 線 × / ⋮⋮ Ch1 バス負荷 線 × / ⋮⋮ Engine.Flag 線 ×
+range: 10.000 〜 12.000
+cursors: カーソル A 10.521930 s B 11.166667 s Δt 644.7 ms（1/Δt 1.55102 Hz） 表をコピー B を消す
+same as before: yes
+banner: (no banner)
+other log: 4,800 件を N 秒で読込 / グラフの信号 1 件を引き継ぎ（3 件はこのログになし）
+signals: ⋮⋮ Ch1 バス負荷 線 ×
+reopen 2: 前回の作業があります (date) DB 2 件（many.dbc ほか）・グラフの信号 1 件・フィルタ 4 項目・ログ many.asc 復元 破棄
+discard: 前回の作業を破棄しました
+reopen 3: (no banner) | DB 0
+file first: DB 2 件とフィルタを復元しました。ログ long.asc を開くと、グラフの信号と表示範囲も戻ります
+log: 3,000 件を N 秒で読込 / 作業を復元（グラフの信号 4 件）
+same as before: yes
+log first, then file: 作業を復元（グラフの信号 4 件）
+same as before: yes
+other json: このツールの作業ファイルではありません
+--- ethernet work
+tab: graph
+db: eth.arxml
+filters: fId= fCh= fDir= fTyp= fData= fCond= eId= ePgn= dIds=7DF,7E0-7EF,18DA0000-18DBFFFF dFc=false dKind= xQ= xProto=
+count: 60 / 60 件
+graph: ⋮⋮ Batt_PDU.BattVolt 線 × / ⋮⋮ Chg_PDU.ChgState 線 ×
+range: 0.005 〜 9.050
+cursors: none
+same as before: yes
+page errors: none

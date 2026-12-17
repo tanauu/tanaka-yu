@@ -42,9 +42,10 @@ nav .n{font-weight:400;font-size:12px;color:var(--mu);margin-left:4px}
     <button id="bExp">エクスポート</button>
     <button id="bLang" title="日本語 / English" aria-label="日本語 / English"><span class="flg on" data-l="ja"><svg viewBox="0 0 30 20"><rect width="30" height="20" fill="#fff"/><circle cx="15" cy="10" r="6" fill="#bc002d"/></svg></span><span class="flg" data-l="en"><svg viewBox="0 0 60 30" preserveAspectRatio="xMidYMid slice"><clipPath id="ukT"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><rect width="60" height="30" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#ukT)" stroke="#c8102e" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg></span></button>
   </div>
-  <input type="file" id="iLog" accept=".asc,.blf" hidden><input type="file" id="iDbc" accept=".dbc,.arxml,.xml" multiple hidden>
+  <input type="file" id="iLog" accept=".asc,.blf" hidden><input type="file" id="iDbc" accept=".dbc,.arxml,.xml" multiple hidden><input type="file" id="iWs" accept=".json" hidden>
 </header>
 <div id="prog"></div>
+<div id="wsb" hidden role="region"></div>
 <div id="ldp" hidden role="status" aria-live="polite"><div class="ldh"><b id="ldName"></b><span id="ldPct"></span></div><div class="ldbar"><i id="ldBar"></i></div><div class="ldi"><span id="ldInfo"></span><button class="sm" id="ldCancel" title="読み込みを中止して、前のログに戻します（Esc でも）">中止</button></div></div>
 <nav role="tablist">
   <button role="tab" data-t="trace" aria-selected="true">トレース<span class="n" id="nTrace"></span></button>
@@ -290,7 +291,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 <style>
 #drop{position:fixed;inset:0;background:color-mix(in srgb,var(--sky) 35%,transparent);border:4px dashed var(--sky);display:none;place-items:center;font:600 24px Outfit,sans-serif;z-index:9;color:#10223a}
 #menu{position:fixed;z-index:8;background:var(--pn);border:1px solid var(--ln);border-radius:8px;box-shadow:0 8px 24px #0003;display:none;flex-direction:column;padding:6px;min-width:250px}
-#menu button{border:0;text-align:left;background:none}#menu button:hover{background:var(--hv)}
+#menu button{border:0;text-align:left;background:none}#menu button:hover{background:var(--hv)}#menu hr{border:0;border-top:1px solid var(--ln);margin:4px 2px}
 #dbp{position:fixed;inset:0;background:#0b172699;z-index:9;display:none;align-items:flex-start;justify-content:center;padding:60px 12px}
 .dbbox{background:var(--pn);border-radius:10px;padding:18px;width:min(720px,100%);max-height:80vh;overflow:auto;box-shadow:0 12px 40px #0005}
 .dbr{display:grid;grid-template-columns:minmax(0,1fr) 110px auto auto;gap:8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--ln)}
@@ -298,6 +299,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 #ldp{position:fixed;top:58px;right:16px;width:420px;max-width:calc(100vw - 32px);background:var(--pn);color:var(--ink);border:1px solid var(--ln);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.18);padding:10px 12px;z-index:11;font-size:12.5px}
 #ldp .ldh{display:flex;gap:8px;justify-content:space-between;margin-bottom:6px}#ldp .ldh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ldp .ldbar{height:6px;border-radius:3px;background:var(--ln);overflow:hidden}#ldp .ldbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}#ldp .ldbar.ind i{width:30%;transition:none;animation:ldind 1.2s linear infinite}@keyframes ldind{from{transform:translateX(-100%)}to{transform:translateX(340%)}}
+#wsb{position:fixed;left:50%;transform:translateX(-50%);bottom:18px;width:640px;max-width:calc(100vw - 32px);background:var(--pn);color:var(--ink);border:1px solid var(--acc);border-radius:10px;box-shadow:0 6px 24px rgba(0,0,0,.2);padding:10px 12px;z-index:11;font-size:12.5px;display:flex;gap:10px;align-items:center}#wsb[hidden]{display:none}#wsb .wt{flex:1;min-width:0}#wsb .wt b{display:block;margin-bottom:2px}#wsb .wt span{color:var(--mu)}#wsb button{flex:none;white-space:nowrap}
 #ldp .ldi{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:7px;color:var(--mu);font-variant-numeric:tabular-nums}#ldp .ldi button{flex:none;white-space:nowrap}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#10223a;color:#fff;padding:9px 16px;border-radius:8px;display:none;z-index:10;font-size:13px}
 .det h2{font:600 18px/1.1 Outfit,Inter;margin:0 0 4px}
@@ -311,7 +313,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .sm{min-height:26px;padding:2px 8px;font-size:12px}
 </style>
 <div id="drop">ここにドロップ (.asc / .blf / .dbc / .arxml)</div>
-<div id="menu"><button data-x="csv">トレース(フィルタ後)をCSV</button><button data-x="asc">トレース(フィルタ後)をASC</button><button data-x="stats">ID統計をCSV</button><button data-x="diag">診断結果をCSV</button><button data-x="eth">Ethernet(表示中)をCSV</button><button data-x="gpng">グラフを画像(PNG)</button><button data-x="gcsv">グラフの値をCSV</button></div>
+<div id="menu"><button data-x="csv">トレース(フィルタ後)をCSV</button><button data-x="asc">トレース(フィルタ後)をASC</button><button data-x="stats">ID統計をCSV</button><button data-x="diag">診断結果をCSV</button><button data-x="eth">Ethernet(表示中)をCSV</button><button data-x="gpng">グラフを画像(PNG)</button><button data-x="gcsv">グラフの値をCSV</button><hr><button data-x="wsave" title="DB の中身・Ch、フィルタ、グラフの信号・表示範囲などを 1 つのファイルに保存します（別の PC へ移す・人に渡すとき）">作業をファイルに保存</button><button data-x="wopen">作業ファイルを開く</button></div>
 <div id="dbp" role="dialog" aria-label="DB管理"><div class="dbbox">
   <div style="display:flex;align-items:center;gap:10px"><h2 style="font:600 20px Outfit,Inter;margin:0;flex:1">DB管理</h2><button id="dbAdd" class="pri">DBC / ARXMLを追加</button><button id="dbClose">閉じる</button></div>
   <p class="hint">DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。</p>
@@ -1722,7 +1724,7 @@ function ethSeries(id,name){const t=[],v=[],r=[];let sig=null; // Ethernet（SOM
 function addEthSeries(id,name){const {t,v,sig}=ethSeries(id,name);
   if(!t.length){toast($t('該当メッセージがありません','No matching frames'));return;}
   const d=EDEFS.get(id),label=name.startsWith(d.name.slice(d.name.lastIndexOf('.')+1)+'.')||name===d.name.slice(d.name.lastIndexOf('.')+1)?d.name.slice(0,d.name.lastIndexOf('.')+1)+name:`${d.name}.${name}`;
-  G.ser.push({key:'e:'+id,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length],dig:isDig(sig,v),hid:false});
+  G.ser.push({key:'e:'+id,ename:name,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length],dig:isDig(sig,v),hid:false});
   if(G.ser.length===1)fitAll();renderGList();drawG();}
 
 /* 未解読の内訳: 読めなかったものを理由ごとに数え、ARXML・ログ・ツールのどれの問題かを示す */
@@ -1795,7 +1797,7 @@ document.querySelector('nav').onclick=e=>{const b=e.target.closest('button');if(
 function renderInfo(){if(!S){$('#info').innerHTML=`<span>${$t('ログ未読込','No log loaded')}</span>`;return;}
   const dur=S.nAll?S.t1-S.t0:0,E=S.eth;let err=0,fd=0;for(let i=0;i<S.n;i++){if(S.fl[i]&F_ERR)err++;if(S.fl[i]&F_FD)fd++;}
   $('#info').innerHTML=`<span>${esc(FILE)}</span><span>${$t('形式','Format')} <b>${S.meta.format}</b></span><span>${$t('件数','Frames')} <b>${S.n.toLocaleString()}</b></span><span>${$t('期間','Duration')} <b>${dur.toFixed(3)} s</b></span>${S.chans.size?`<span>Ch <b>${[...S.chans].sort((a,b)=>a-b).join(',')}</b></span>`:''}${fd?`<span>FD <b>${fd.toLocaleString()}</b></span>`:''}${err?`<span>Error <b>${err}</b></span>`:''}${E&&E.n?`<span>Ethernet <b>${E.n.toLocaleString()}</b>${E.chans.size?` <span class="dim">(Ch ${[...E.chans].sort((a,b)=>a-b).join(',')})</span>`:''}</span>`:''}${S.meta.date?`<span>${$t('開始','Start')} <b>${esc(S.meta.date)}</b></span>`:''}<span>DB <b>${DBS.length}</b></span>`;}
-function afterLoad(){
+function afterLoad(){const keep=G.ser.map(serSpec);
   S.finish&&!S.prev&&S.finish();
   runEth();renderInfo();
   $('#xCh').innerHTML=`<option value="">${$t('全て','All')}</option>`+(S.eth?[...S.eth.chans].sort((a,b)=>a-b).map(c=>`<option>${c}</option>`).join(''):'');xSel=-1;filtEth();$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;
@@ -1804,7 +1806,9 @@ function afterLoad(){
   selRow=-1;COND.dirty=!!COND.src;buildStats();applyFilter();buildExt();fillGraphSel();G.ser=[];fitAll();G.cur=null;G.cur2=null;renderGList();diagDirty=true;DIAG=[];dview=[];DV.setN(0);
   $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
   const on=document.querySelector('.tab.on').id.slice(2);showTab(!S.n&&EA?'eth':on); // Ethernet だけのログは Ethernet タブを開く
-}
+  if(WSP){const st=WSP;WSP=null;wsBanner();return wsApplyLog(st);} // 復元待ちの作業を当てはめる
+  if(keep.length){const k=serAddAll(keep);renderGList();drawG();return k.miss?$t(`グラフの信号 ${k.ok} 件を引き継ぎ（${k.miss} 件はこのログになし）`,`kept ${k.ok} graph signals (${k.miss} not in this log)`):$t(`グラフの信号 ${k.ok} 件を引き継ぎ`,`kept ${k.ok} graph signals`);} // 別のログを開いても同じ信号を表示
+  return'';}
 /* 読み込みの進み具合と中止。中止すると前のログのまま */
 let LD=null;
 const fmtMB=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':(b/1e6).toFixed(b>=1e8?0:1)+' MB';
@@ -1823,17 +1827,18 @@ async function loadLog(f){
     const isB=/\.blf$/i.test(f.name)||String.fromCharCode(...new Uint8Array(await f.slice(0,4).arrayBuffer()))==='LOGG';
     const S2=isB?await parseBLF(f,onProg):await parseASC(f,onProg);onProg(1,S2);
     L.done=true;ldShow(L,null);await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); // 「集計しています」を描いてから
-    dropSample();S=S2;FILE=f.name;afterLoad();
+    dropSample();S=S2;FILE=f.name;const wn=afterLoad();
     const sec=((performance.now()-t0)/1000).toFixed(1),n=S.n.toLocaleString();
-    const ne=S.eth?S.eth.n:0;toast((!S.n&&ne?$t(`Ethernet ${ne.toLocaleString()} 件を ${sec} 秒で読込`,`Loaded ${ne.toLocaleString()} Ethernet frames in ${sec} s`):$t(`${n} 件を ${sec} 秒で読込`,`Loaded ${n} frames in ${sec} s`)+(ne?$t(`（Ethernet ${ne.toLocaleString()} 件）`,` (Ethernet ${ne.toLocaleString()})`):''))+(S.meta.skipped?$t(` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay等）`,` / skipped ${S.meta.skipped} unsupported objects (LIN/FlexRay etc.)`):'')+(S.meta.ethBad?$t(` / 読めない Ethernet 行 ${S.meta.ethBad} 件`,` / ${S.meta.ethBad} unreadable Ethernet lines`):'')+(S.meta.ethTxrq?$t(` / Ethernet の送信要求 ${S.meta.ethTxrq} 件は除外`,` / excluded ${S.meta.ethTxrq} Ethernet transmit requests`):'')+(S.meta.txrq?$t(` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`,` / excluded ${S.meta.txrq} transmit requests (TxRq)`):''));}
+    const ne=S.eth?S.eth.n:0;toast((!S.n&&ne?$t(`Ethernet ${ne.toLocaleString()} 件を ${sec} 秒で読込`,`Loaded ${ne.toLocaleString()} Ethernet frames in ${sec} s`):$t(`${n} 件を ${sec} 秒で読込`,`Loaded ${n} frames in ${sec} s`)+(ne?$t(`（Ethernet ${ne.toLocaleString()} 件）`,` (Ethernet ${ne.toLocaleString()})`):''))+(S.meta.skipped?$t(` / 未対応オブジェクト ${S.meta.skipped} 件をスキップ（LIN/FlexRay等）`,` / skipped ${S.meta.skipped} unsupported objects (LIN/FlexRay etc.)`):'')+(S.meta.ethBad?$t(` / 読めない Ethernet 行 ${S.meta.ethBad} 件`,` / ${S.meta.ethBad} unreadable Ethernet lines`):'')+(S.meta.ethTxrq?$t(` / Ethernet の送信要求 ${S.meta.ethTxrq} 件は除外`,` / excluded ${S.meta.ethTxrq} Ethernet transmit requests`):'')+(S.meta.txrq?$t(` / 送信要求(TxRq) ${S.meta.txrq} 件は除外`,` / excluded ${S.meta.txrq} transmit requests (TxRq)`):'')+(wn?' / '+wn:''));}
   catch(e){if(e.name==='AbortError'){if(LD===L)toast(S?$t(`${f.name} の読み込みを中止しました（前のログのまま）`,`Loading ${f.name} was cancelled (the previous log is kept)`):$t(`${f.name} の読み込みを中止しました`,`Loading ${f.name} was cancelled`));}
     else{console.error(e);toast($t('読込エラー: ','Load error: ')+e.message);}}
   finally{L.done=true;if(LD===L){LD=null;prog(null);if(!LDB)$('#ldp').hidden=true;}}
 }
 $('#ldCancel').onclick=ldCancel;
 const chKey=n=>'canla-ch:'+n;
+const DBF=new Map(); // DB のファイル名 → 中身（作業の保存用）
 function savedCh(n){try{const v=localStorage.getItem(chKey(n));return v==null?null:+v;}catch(e){return null;}}
-function addDb(name,map,ch,eth){DBS.push(eth?{name,map,ch,eth}:{name,map,ch});EFF.clear();$('#nDb').textContent=DBS.length;}
+function addDb(name,map,ch,eth,src){const d=eth?{name,map,ch,eth}:{name,map,ch};if(src)d.src=src;DBS.push(d);EFF.clear();$('#nDb').textContent=DBS.length;}
 /* DB（ARXML・DBC）の読み込み: 段階（ファイル → XML の解析 → 参照の整理 → 定義の取り出し）と、取り出しの % を表示。
    中止すると何も追加しない（全部読み終えてからまとめて追加する） */
 let LDB=null;
@@ -1842,14 +1847,14 @@ function ldDb(L,stage,p,extra,canCancel=true){const now=performance.now();if(p!=
   const bar=$('#ldBar');bar.parentElement.classList.toggle('ind',p==null);bar.style.width=p==null?'':(p*100).toFixed(1)+'%';
   $('#ldPct').textContent=p==null?'':Math.round(p*100)+'%';$('#ldInfo').textContent=stage+(extra?' · '+extra:'');$('#ldCancel').hidden=!canCancel;}
 const paint=()=>new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0)));
-async function loadDbc(files){files=[...files];if(!files.length)return;
-  if(LDB&&!LDB.done){toast($t('DB を読み込み中です。終わるか中止してから追加してください','A DB is being loaded. Wait for it or cancel it first'));return;}
-  const L=LDB={name:'',k:0,nf:files.length,ui:0,abort:false,done:false},adds=[],notes=[];let multi=false;
+async function loadDbc(files,o={}){files=[...files];if(!files.length)return 0;
+  if(LDB&&!LDB.done){toast($t('DB を読み込み中です。終わるか中止してから追加してください','A DB is being loaded. Wait for it or cancel it first'));return -1;}
+  const L=LDB={name:'',k:0,nf:files.length,ui:0,abort:false,done:false},adds=[],regs=[],notes=[];let multi=false;
   const chk=()=>{if(L.abort){const e=new Error('aborted');e.name='AbortError';throw e;}};
   try{
     for(const f of files){L.k++;L.name=f.name;L.ui=0;chk();
       try{ldDb(L,$t('ファイルを読み込み中','Reading the file'),null,fmtMB(f.size));await paint();chk();
-        const txt=await readText(f);chk();
+        const txt=f._txt!=null?f._txt:await readText(f);chk();regs.push(()=>DBF.set(f.name,txt));
         if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){
           const r=await parseARXMLAsync(txt,v=>{chk();
             if(v.ph==='xml')ldDb(L,$t('XML を解析中','Parsing the XML'),null,fmtMB(f.size));
@@ -1857,16 +1862,16 @@ async function loadDbc(files){files=[...files];if(!files.length)return;
             else ldDb(L,$t('定義を取り出し中','Extracting definitions'),v.i/v.n,`${v.i.toLocaleString()} / ${v.n.toLocaleString()}`);});
           chk();if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
       if(r.buses.length>1)multi=true;
-      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);});}
-      if(r.eth&&r.eth.size){r.eth.est=r.st.eth;adds.push(()=>addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth));} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
+      for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0,null,f.name);});}
+      if(r.eth&&r.eth.size){r.eth.est=r.st.eth;adds.push(()=>addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth,f.name));} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
       if(r.st.eth&&r.st.eth.unk)notes.push($t(`型が分からない SOME/IP のデータ ${r.st.eth.unk} 件`,`${r.st.eth.unk} SOME/IP data types could not be resolved`));}
-        else{ldDb(L,$t('DBC を解析中','Parsing the DBC'),null);await paint();chk();const m=parseDBC(txt),nm=f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,m,sc!=null?sc:0);});}}
+        else{ldDb(L,$t('DBC を解析中','Parsing the DBC'),null);await paint();chk();const m=parseDBC(txt),nm=f.name;adds.push(()=>{const sc=savedCh(nm);addDb(nm,m,sc!=null?sc:0,null,nm);});}}
       catch(e){if(e.name==='AbortError')throw e;console.error(e);notes.push(f.name+': '+e.message);}}
-    L.done=true;if(adds.length){dropSample();for(const a of adds)a();}
+    L.done=true;if(adds.length){dropSample();for(const a of adds)a();for(const a of regs)a();}if(o.arrange)o.arrange();
     if(S){ldDb(L,$t('ログに反映中','Applying to the log'),null,'',false);await paint();}
-    dbChanged();openDbPanel();
-    toast($t(`DB ${adds.length} 件追加`,`Added ${adds.length} DB(s)`)+(multi?$t(' / ARXMLのバスごとにChを割り当ててください',' / assign a channel to each ARXML bus'):'')+(notes.length?' / '+notes.join(' / '):''));}
-  catch(e){if(e.name!=='AbortError')throw e;toast($t('DB の読み込みを中止しました（何も追加していません）','Loading the DB was cancelled (nothing was added)'));}
+    dbChanged();if(o.quiet)return adds.length;openDbPanel();
+    toast($t(`DB ${adds.length} 件追加`,`Added ${adds.length} DB(s)`)+(multi?$t(' / ARXMLのバスごとにChを割り当ててください',' / assign a channel to each ARXML bus'):'')+(notes.length?' / '+notes.join(' / '):''));return adds.length;}
+  catch(e){if(e.name!=='AbortError')throw e;toast($t('DB の読み込みを中止しました（何も追加していません）','Loading the DB was cancelled (nothing was added)'));return -1;}
   finally{L.done=true;if(LDB===L){LDB=null;if(!LD)$('#ldp').hidden=true;}}}
 function dbChanged(){EFF.clear();$('#nDb').textContent=DBS.length;if(!S)return;
   COND.dirty=!!COND.src;buildStats();applyFilter();buildExt();runEth();xSel=-1;filtEth();$('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;fillGraphSel();
@@ -1901,8 +1906,8 @@ $('#iLog').onchange=e=>{if(e.target.files[0])loadLog(e.target.files[0]);e.target
 $('#iDbc').onchange=e=>{if(e.target.files.length)loadDbc([...e.target.files]);e.target.value='';};
 let dc=0;addEventListener('dragenter',e=>{e.preventDefault();dc++;$('#drop').style.display='grid'});addEventListener('dragleave',()=>{if(--dc<=0){dc=0;$('#drop').style.display='none'}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dc=0;$('#drop').style.display='none';const fs=[...e.dataTransfer.files];const d=fs.filter(f=>/\.(dbc|arxml|xml)$/i.test(f.name)),l=fs.find(f=>/\.(asc|blf)$/i.test(f.name));
-  (async()=>{if(d.length)await loadDbc(d);if(l)await loadLog(l);})();});
+addEventListener('drop',e=>{e.preventDefault();dc=0;$('#drop').style.display='none';const fs=[...e.dataTransfer.files];const d=fs.filter(f=>/\.(dbc|arxml|xml)$/i.test(f.name)),l=fs.find(f=>/\.(asc|blf)$/i.test(f.name)),w=fs.find(f=>/\.json$/i.test(f.name));
+  (async()=>{if(w)await wsOpenFile(w);if(d.length)await loadDbc(d);if(l)await loadLog(l);})();});
 
 /* ---------- export ---------- */
 async function save(name,text){
@@ -1941,7 +1946,9 @@ function graphCsv(){const vis=gVis();if(!S||!vis.length){toast($t('グラフに�
 $('#gPng').onclick=graphPng;$('#gCsv').onclick=graphCsv;
 $('#bExp').onclick=e=>{const m=$('#menu'),r=e.target.getBoundingClientRect();m.style.display='flex';m.style.top=r.bottom+6+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-270))+'px';e.stopPropagation();};
 addEventListener('click',()=>$('#menu').style.display='none');
-$('#menu').onclick=async e=>{const x=e.target.dataset.x;if(!x)return;$('#menu').style.display='none';if(!S){toast($t('ログがありません','No log loaded'));return;}
+$('#menu').onclick=async e=>{const x=e.target.dataset.x;if(!x)return;$('#menu').style.display='none';
+  if(x==='wsave'){wsSaveFile();return;}if(x==='wopen'){$('#iWs').click();return;}
+  if(!S){toast($t('ログがありません','No log loaded'));return;}
   if(x==='gpng'){graphPng();return;}if(x==='gcsv'){graphCsv();return;}
   if(x==='csv'){const L=['time_s,ch,id,ext,dir,type,dlc,len,data,name'];for(const i of view)L.push(`${S.t[i].toFixed(6)},${S.ch[i]},${S.fl[i]&F_ERR?'':hex(S.id[i],S.fl[i]&F_EXT?8:3)},${S.fl[i]&F_EXT?1:0},${dirS(i)},${typS(i)},${S.dlc[i]},${S.len[i]},${hx(S.bytes(i))},${nm(S.key(i))}`);await save(base()+'_trace.csv',L.join('\n'));}
   if(x==='asc'){const L=[`date ${S.meta.date||new Date().toString()}`,'base hex  timestamps absolute','internal events logged','Begin Triggerblock','   0.000000 Start of measurement'];
@@ -1960,10 +1967,10 @@ const detHint=()=>S?$t('行を選択すると、DBCデコード結果とビッ�
   :$t('「ログを開く」で .asc / .blf を選ぶか、画面にドラッグ＆ドロップしてください。DBC/ARXMLは「DB管理」から追加し、チャネルを割り当てられます。','Click "Open log" to pick an .asc / .blf file, or drag and drop it onto the page. Add DBC/ARXML files in "DB manager" and assign them to channels.');
 const extHint=()=>$t('29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。','Shows only frames with 29-bit IDs. Each ID is split in J1939 form (priority, PGN, destination DA, source SA). For diagnostic IDs such as 18DAxxyy, DA is the target address and SA the source address. PGN/SA/DA take comma-separated hex values.');
 const diagHint=()=>$t('行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。','Select a row to see the whole payload. ISO-TP supports normal addressing (SF/FF/CF, and the CAN FD SF/FF escape lengths). The response time is measured from the latest matching request with the same SID; after NRC 78 it runs until the final response.');
-const I18N={"中止": "Cancel", "読み込みを中止して、前のログに戻します（Esc でも）": "Cancel loading and keep the previous log (or press Esc)", "画像を保存": "Save image", "値を CSV": "Values as CSV", "グラフを画像(PNG)": "Graph as image (PNG)", "グラフの値をCSV": "Graph values as CSV", "表示中のグラフ（全段・時刻軸・カーソル区間の表）を PNG で保存": "Save the graph shown (all lanes, time axis, cursor table) as PNG", "表示中の信号の値を CSV で保存。カーソル A・B があればその区間、なければ表示範囲": "Save the values of the signals shown as CSV: between cursors A and B if both are set, otherwise the visible range", "ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF、7E* = 7E0〜7EF）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF, 7E* = 7E0–7EF). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF）。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF). Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小」か、グラフ上で Ctrl＋ホイールで変えられます。「収める」は表示中の信号を画面の高さに合わせます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S\" at the top, or with Ctrl+wheel on the graph. \"Fit\" fits the shown signals to the window height.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit。上位桁だけなら * を付ける（例 18DA*）": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit. For the leading digits only, add * (e.g. 18DA*).", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
+const I18N={"作業をファイルに保存": "Save work to a file", "作業ファイルを開く": "Open a work file", "DB の中身・Ch、フィルタ、グラフの信号・表示範囲などを 1 つのファイルに保存します（別の PC へ移す・人に渡すとき）": "Save the DB contents and channels, filters, graph signals, view and more in one file (to move to another PC or share)", "前回の作業": "Previous work", "中止": "Cancel", "読み込みを中止して、前のログに戻します（Esc でも）": "Cancel loading and keep the previous log (or press Esc)", "画像を保存": "Save image", "値を CSV": "Values as CSV", "グラフを画像(PNG)": "Graph as image (PNG)", "グラフの値をCSV": "Graph values as CSV", "表示中のグラフ（全段・時刻軸・カーソル区間の表）を PNG で保存": "Save the graph shown (all lanes, time axis, cursor table) as PNG", "表示中の信号の値を CSV で保存。カーソル A・B があればその区間、なければ表示範囲": "Save the values of the signals shown as CSV: between cursors A and B if both are set, otherwise the visible range", "ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF、7E* = 7E0〜7EF）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF, 7E* = 7E0–7EF). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF）。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF). Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小」か、グラフ上で Ctrl＋ホイールで変えられます。「収める」は表示中の信号を画面の高さに合わせます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S\" at the top, or with Ctrl+wheel on the graph. \"Fit\" fits the shown signals to the window height.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit。上位桁だけなら * を付ける（例 18DA*）": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit. For the leading digits only, add * (e.g. 18DA*).", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
 Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV","信号を検索":"Search signals","信号の条件":"Signal condition","条件":"Condition","前の成立区間の始まりへ":"To the start of the previous match","次の成立区間の始まりへ":"To the start of the next match","信号の値の条件。成り立っている間のフレームだけを表示し、グラフにも網掛けで示します。比較は > >= < <= == !=、つなぎは and / or / not と ( )。値は数値（物理値）か、値テーブルの文字（例 Gear == D）。信号名だけなら 0 でない間。同じ名前の信号が複数あるときは メッセージ名.信号名。例: VehSpeed > 100 and Brake == 0":"A condition on signal values. Only frames while it is true are shown, and the graph shades those periods. Compare with > >= < <= == !=, combine with and / or / not and ( ). A value is a number (physical value) or a value-table text (e.g. Gear == D). A signal name alone means while it is not 0. If several messages have a signal with that name, write message.signal. Example: VehSpeed > 100 and Brake == 0","信号名・メッセージ名・ID":"Signal, message or ID","信号名・メッセージ名・ID の一部を入力すると候補が出ます。スペースで区切ると全部を含むものだけ。クリックか Enter でグラフに追加（↑↓で選択）":"Type part of a signal name, message name or ID to list matching signals. Words separated by spaces must all match. Click or press Enter to add it to the graph (↑↓ to choose)","未解読の内訳":"Decode report","読めなかったフレームやメッセージを理由ごとに数え、ARXML・ログ・ツールのどこに原因がありそうかを表示します":"Counts the frames and messages that could not be decoded, by reason, and shows whether the cause is likely in the ARXML, the log or the tool"});
 const ORIG=new WeakMap(); // 英語にした場所の元の日本語（日本語に戻すときは、ここにある場所だけを戻す）
-const DYN=new Set(['gHits','fCondInfo','xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
+const DYN=new Set(['gHits','fCondInfo','xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh','wsb']); // JSが描く場所は対象外
 function applyStatic(){const en=LANG==='en';
   const walk=el=>{if(el.id&&DYN.has(el.id))return;
     if(el.dataset&&el.dataset.en!=null){if(el.dataset.ja==null)el.dataset.ja=el.innerHTML;el.innerHTML=en?el.dataset.en:el.dataset.ja;return;}
@@ -1987,8 +1994,94 @@ function applyLang(){document.documentElement.lang=LANG;applyStatic();for(const 
   if(S&&!diagDirty)runDiag(); // 診断の説明文を選んだ言語で作り直す
   $('#ddet').innerHTML=diagHint();
   renderGList();if($('#t-graph').classList.contains('on'))drawG();else{renderGStat();if(S&&S.nAll)updRange();}
-  renderDbPanel();if($('#dbConf').innerHTML&&!DBS.length)$('#dbConf').innerHTML='';}
+  renderDbPanel();if($('#dbConf').innerHTML&&!DBS.length)$('#dbConf').innerHTML='';wsBanner();}
 $('#bLang').onclick=()=>{LANG=LANG==='en'?'ja':'en';try{localStorage.setItem('canla-lang',LANG);}catch(e){}applyLang();};
+
+/* ---------- 作業状態の保存と復元 ----------
+   DB（ファイルの中身・Ch・順番）、フィルタ、グラフの信号・表示範囲・カーソル、バス負荷の設定、Ethernet の表示、開いていたタブを
+   ブラウザ（IndexedDB）に自動で保存する。次に開いたとき「前回の作業を復元」でそのまま戻せる。ログは大きいので保存せず、名前だけ覚えて開き直してもらう。
+   「作業をファイルに保存」で同じ内容を .json に書き出せる（別の PC へ移す・人に渡す） */
+const WSF=['fId','fCh','fDir','fTyp','fData','fCond','eId','ePgn','eSa','eDa','eCh','dIds','dFc','dKind','dSvc','xCh','xProto','xMt','xDk','xQ'];
+let WSP=null,WSON=false,WSOLD=null,WSLAST='',WSFSIG='',IDBH=null; // WSP: ログを開いたら当てはめる作業 / WSOLD: 前回の作業（復元するか未定）
+const sigJ=s=>JSON.parse(JSON.stringify(s,(k,v)=>v instanceof Map?{__map:[...v]}:typeof v==='bigint'?Number(v):v));
+const sigP=s=>JSON.parse(JSON.stringify(s),(k,v)=>v&&typeof v==='object'&&Array.isArray(v.__map)?new Map(v.__map):v);
+function serSpec(s){const k=String(s.key),o={col:s.col,dig:!!s.dig,hid:!!s.hid};
+  if(k.startsWith('b:'))return{...o,b:+k.slice(2)};
+  if(k.startsWith('e:'))return{...o,e:+k.slice(2),name:s.ename||s.sig.name};
+  return{...o,key:s.key,label:s.label,sig:sigJ(s.sig)};}
+// 信号を 1 本足す。DB にある信号は名前で探し直す（DB が新しくなっていればそちらを使う）。見つからなければ保存した定義で（Container PDU の信号は DB が要る）
+function serAdd(sp){const n=G.ser.length;
+  try{if(sp.b!=null){if(S.chans.has(sp.b))addBusSeries(sp.b);}
+    else if(sp.e!=null){if(EDEFS.has(sp.e)&&ethSigNames(sp.e).some(x=>x.name===sp.name))addEthSeries(sp.e,sp.name);}
+    else{const sv=sigP(sp.sig),D=defK(sp.key),hit=D&&D.sigs.find(x=>x.name===sv.name&&(x.pdu||null)===(sv.pdu||null)&&(x.muxVal==null?null:x.muxVal)===(sv.muxVal==null?null:sv.muxVal));
+      const sig=hit||(sv.cid==null?sv:null);if(sig)addSeries(sp.key,sig,sp.label);}}
+  catch(e){console.error(e);}
+  if(G.ser.length===n)return false;const s=G.ser[G.ser.length-1];if(sp.col)s.col=sp.col;s.dig=sp.dig;s.hid=sp.hid;return true;}
+function serAddAll(L){let ok=0,miss=0;for(const sp of L)serAdd(sp)?ok++:miss++;return{ok,miss};}
+function wsFields(){const o={};for(const id of WSF){const e=$('#'+id);o[id]=e.type==='checkbox'?e.checked:e.value;}return o;}
+const WSDEF=wsFields(),wsNf=f=>f?Object.entries(f).filter(([k,v])=>k in WSDEF&&v!==WSDEF[k]).length:0; // 初めの値（診断の ID など）から変えた項目の数
+function wsSetFields(f){if(!f)return;for(const id of WSF){if(!(id in f))continue;const e=$('#'+id);if(e.type==='checkbox')e.checked=!!f[id];else e.value=f[id];}}
+function wsState(){const tab=document.querySelector('.tab.on').id.slice(2),dbs=DBS.map(d=>({name:d.name,ch:d.ch,src:d.src||null}));
+  if(!S&&WSP)return{...WSP,at:new Date().toISOString(),tab,f:wsFields(),dbs}; // 復元したがログはまだ: グラフ等は復元待ちのものを保つ
+  return{app:'CAN log analyzer',v:1,at:new Date().toISOString(),log:S?FILE:null,tab,f:wsFields(),xm:XM,busw:BUSW,
+    brt:[...BRT].filter(([,r])=>r.src==='user').map(([ch,r])=>[ch,r.n,r.d]),
+    g:{ser:G.ser.map(serSpec),v0:G.v0,v1:G.v1,cur:G.cur,cur2:G.cur2},dbs};}
+const wsUsed=st=>!!(st&&((st.dbs&&st.dbs.length)||(st.g&&st.g.ser&&st.g.ser.length)||st.log||wsNf(st.f)));
+// ログが開いているときに、作業の残り（フィルタ・グラフ・表示範囲・タブ）を当てはめる
+function wsApplyLog(st){wsSetFields(st.f);
+  for(const r of st.brt||[])BRT.set(r[0],{n:r[1],d:r[2],src:'user'});BUSW=st.busw||BUSW;
+  condUpdate();applyFilter();buildExt();setXM(st.xm||XM);diagDirty=true;DIAG=[];dview=[];DV.setN(0);renderBus();
+  G.ser=[];const k=serAddAll((st.g&&st.g.ser)||[]);
+  if(st.g&&st.log===FILE&&st.g.v1>st.g.v0){G.v0=st.g.v0;G.v1=st.g.v1;G.cur=st.g.cur;G.cur2=st.g.cur2;}else{fitAll();G.cur=null;G.cur2=null;}
+  renderGList();if(st.tab&&$('#t-'+st.tab))showTab(st.tab);drawG();
+  return k.miss?$t(`作業を復元（グラフの信号 ${k.ok} 件、${k.miss} 件はこのログになし）`,`work restored (${k.ok} graph signals, ${k.miss} not in this log)`):$t(`作業を復元（グラフの信号 ${k.ok} 件）`,`work restored (${k.ok} graph signals)`);}
+// 作業を復元する: DB を読み直し（順番と Ch も）、フィルタを入れ、ログが開いていればグラフまで。まだならログを開いたときに当てはめる
+async function wsRestore(st,files){WSOLD=null;const fl=(files||[]).filter(x=>x&&typeof x.txt==='string');
+  if(fl.length&&st.dbs&&st.dbs.length){const n0=DBS.length;
+    const r=await loadDbc(fl.map(x=>({name:x.name,size:x.txt.length,_txt:x.txt})),{quiet:true,arrange:()=>{
+      const nw=DBS.slice(n0),out=[];for(const d of st.dbs){const j=nw.findIndex(x=>x.name===d.name);if(j>=0){const x=nw.splice(j,1)[0];x.ch=d.ch;out.push(x);}}
+      DBS=out.concat(nw);EFF.clear();}});
+    if(r<0){WSON=true;wsBanner();return;}}
+  WSON=true;wsSetFields(st.f);
+  if(S){const m=wsApplyLog(st);WSP=null;wsBanner();toast(m);}
+  else{WSP=st;if(st.tab&&$('#t-'+st.tab))showTab(st.tab);wsBanner();
+    toast(st.log?$t(`DB ${DBS.length} 件とフィルタを復元しました。ログ ${st.log} を開くと、グラフの信号と表示範囲も戻ります`,`Restored ${DBS.length} DB(s) and the filters. Open the log ${st.log} to get the graph signals and view back`):$t(`DB ${DBS.length} 件とフィルタを復元しました`,`Restored ${DBS.length} DB(s) and the filters`));}}
+const wsWhen=iso=>{const d=new Date(iso);return isNaN(d)?'':d.toLocaleString(LANG==='en'?'en-US':'ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});};
+function wsSum(st){const a=[],db=st.dbs||[],ns=(st.g&&st.g.ser||[]).length;
+  if(db.length)a.push($t(`DB ${db.length} 件（${esc(db[0].name)}${db.length>1?' ほか':''}）`,`${db.length} DB(s) (${esc(db[0].name)}${db.length>1?' and more':''})`));
+  if(ns)a.push($t(`グラフの信号 ${ns} 件`,`${ns} graph signal(s)`));
+  const nf=wsNf(st.f);if(nf)a.push($t(`フィルタ ${nf} 項目`,`${nf} filter field(s)`));
+  if(st.log)a.push($t(`ログ ${esc(st.log)}`,`log ${esc(st.log)}`));return a.join($t('・',', '));}
+// 画面下の案内: 前回の作業を復元するか / 復元した作業のログを開くよう促す
+function wsBanner(){const el=$('#wsb');el.setAttribute('aria-label',$t('前回の作業','Previous work'));
+  if(WSOLD){el.innerHTML=`<div class="wt"><b>${$t('前回の作業があります','Your previous work is saved')}${WSOLD.at?` <span>(${wsWhen(WSOLD.at)})</span>`:''}</b><span>${wsSum(WSOLD)}</span></div><button class="pri" id="wsYes">${$t('復元','Restore')}</button><button id="wsNo" title="${$t('前回の作業を消して、新しく始めます','Delete the saved work and start fresh')}">${$t('破棄','Discard')}</button>`;el.hidden=false;
+    $('#wsYes').onclick=async()=>{const st=WSOLD;el.hidden=true;const files=IDBH?await idb('get','files'):null;await wsRestore(st,files||[]);};
+    $('#wsNo').onclick=()=>{WSOLD=null;WSON=true;el.hidden=true;toast($t('前回の作業を破棄しました','The saved work was discarded'));};return;}
+  if(WSP&&WSP.log&&!S){const ns=(WSP.g&&WSP.g.ser||[]).length;el.innerHTML=`<div class="wt"><b>${$t('ログを開くと、残りの作業を復元します','Open the log to restore the rest of your work')}</b><span>${ns?$t(`${esc(WSP.log)} を開くと、グラフの信号 ${ns} 件と表示範囲が戻ります（別のログでも信号は戻ります）`,`Opening ${esc(WSP.log)} brings back ${ns} graph signal(s) and the view (other logs get the signals too)`):$t(`前回のログは ${esc(WSP.log)} です`,`The previous log was ${esc(WSP.log)}`)}</span></div><button class="pri" id="wsLog">${$t('ログを開く','Open log')}</button><button id="wsX" aria-label="${$t('閉じる','Close')}">×</button>`;el.hidden=false;
+    $('#wsLog').onclick=()=>$('#iLog').click();$('#wsX').onclick=()=>{el.hidden=true;};return;}
+  el.hidden=true;}
+// IndexedDB（データベース canla、表 kv）。使えない環境では自動保存しない（ファイルへの保存は使える）
+function idbOpen(){return new Promise(res=>{try{const r=indexedDB.open('canla',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null);}catch(e){res(null);}});}
+function idb(op,k,v){return new Promise(res=>{try{const tx=IDBH.transaction('kv',op==='get'?'readonly':'readwrite'),os=tx.objectStore('kv'),r=op==='get'?os.get(k):op==='put'?os.put(v,k):os.delete(k);
+  r.onsuccess=()=>res(op==='get'?r.result:true);r.onerror=()=>res(op==='get'?null:false);}catch(e){res(op==='get'?null:false);}});}
+// 自動保存: 1.5 秒ごとに作業を見て、変わっていたら保存。DB の中身は DB が変わったときだけ書く
+async function wsTick(){if(!WSON||!IDBH||WSTB)return;if(LD&&!LD.done||LDB&&!LDB.done)return;WSTB=true;
+  try{const st=wsState(),{at,...c}=st,j=JSON.stringify(c);if(j===WSLAST)return;
+    const srcs=[...new Set(DBS.map(d=>d.src).filter(x=>x&&DBF.has(x)))];for(const k of [...DBF.keys()])if(!srcs.includes(k))DBF.delete(k);
+    const sg=srcs.map(x=>x+':'+DBF.get(x).length).join('\n');
+    if(sg!==WSFSIG){if(!await idb('put','files',srcs.map(x=>({name:x,txt:DBF.get(x)}))))return;WSFSIG=sg;}
+    if(await idb('put','state',st))WSLAST=j;}
+  finally{WSTB=false;}}
+let WSTB=false;
+async function wsSaveFile(){const st=wsState(),srcs=[...new Set(DBS.map(d=>d.src).filter(x=>x&&DBF.has(x)))];
+  st.files=srcs.map(x=>({name:x,txt:DBF.get(x)}));
+  await save((S?base():'canla')+'_work.json',JSON.stringify(st));}
+async function wsOpenFile(f){let st;try{st=JSON.parse(await readText(f));}catch(e){toast($t('作業ファイルを読めません: ','Cannot read the work file: ')+e.message);return;}
+  if(!st||st.app!=='CAN log analyzer'||st.v!==1){toast($t('このツールの作業ファイルではありません','This is not a work file of this tool'));return;}
+  WSOLD=null;await wsRestore(st,st.files||[]);}
+$('#iWs').onchange=e=>{if(e.target.files[0])wsOpenFile(e.target.files[0]);e.target.value='';};
+(async()=>{IDBH=await idbOpen();if(!IDBH)return;const st=await idb('get','state');
+  if(wsUsed(st)&&!WSOLD&&!WSON){WSOLD=st;wsBanner();}else WSON=true;setInterval(wsTick,1500);})();
 
 /* ---------- initial empty state ---------- */
 $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
