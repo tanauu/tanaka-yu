@@ -13,15 +13,15 @@ row 9 : Container PDU: 未定義 (ID 0x000099, 3 B) · P1 (ID 0x000010, 4 B) || 
   PL › D: 60 points (expected 60) MATCH
   PE › E: 60 points (expected 60) MATCH
 ALL SIGNALS MATCH
-== one.arxml stats={"frames":5,"dup":0,"container":0,"groups":1,"contained":0,"noHid":1,"eth":{"pdus":0,"svc":0,"unk":0}}
+== one.arxml stats={"frames":5,"dup":0,"container":0,"groups":1,"contained":0,"noHid":1,"eth":{"pdus":0,"svc":0,"unk":0,"lf":null,"lfMap":0,"lfKinds":0}}
    F_Normal(0x100): Sa@0,Sb@8
    F_Cont(0x101): -
    F_Sec(0x102): Sd@0
    F_Nm(0x103): Se@8
    F_Grp(0x104): -
-== split_frames.arxml stats={"frames":1,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0}}
+== split_frames.arxml stats={"frames":1,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0,"lf":null,"lfMap":0,"lfKinds":0}}
    F_Normal(0x100): -
-== split_pdus.arxml stats={"frames":0,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0}}
-== split_same_name.arxml stats={"frames":1,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0}}
+== split_pdus.arxml stats={"frames":0,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0,"lf":null,"lfMap":0,"lfKinds":0}}
+== split_same_name.arxml stats={"frames":1,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":0,"svc":0,"unk":0,"lf":null,"lfMap":0,"lfKinds":0}}
    EngineData(0x200): -
 page errors: none

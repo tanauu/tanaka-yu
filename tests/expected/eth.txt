@@ -1,4 +1,4 @@
-arxml stats: {"frames":0,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":3,"svc":6,"unk":0,"groups":0}}
+arxml stats: {"frames":0,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":3,"svc":6,"unk":0,"groups":0,"lf":null,"lfMap":0,"lfKinds":0}}
 defs: ["56780001 pdu BodyStatus_PDU","101 pdu Batt_PDU","102 pdu Chg_PDU","12348001 svc VehicleInfo.VehicleSpeed","12348004 svc VehicleInfo.Wheels","12348005 svc VehicleInfo.Trace","12340001 svc VehicleInfo.SetMode","12340002 svc VehicleInfo.Temp.get","12348003 svc VehicleInfo.Temp"]
 BLF without containers = BLF: true | ASC = BLF (except meta): true
 can: 60
@@ -184,7 +184,7 @@ VehicleInfo.Temp	3	ARXML 定義どおりに読むとデータが足りません�
 PDU 0x00000101
 Batt_PDU	3	ARXML PDU の長さが ARXML では 6 バイト、実データは 2 バイトです。	表示
 
-この場合、それより後ろの信号の値がずれるか、出ません。ARXML の型の定義のほか、配列・文字列の長さフィールドの大きさ（ツールは4バイトと仮定）、構造体の長さフィールド、TLV の設定が実データと違う可能性があります。
+この場合、それより後ろの信号の値がずれるか、出ません。ARXML の型の定義のほか、配列・文字列・構造体の長さフィールドの大きさ（ARXML の SOME/IP 変換設定があればそれ、なければ配列・文字列 4 バイトで構造体はなし。DB管理に表示）、TLV の設定が実データと違う可能性があります。
  show f|42000 → 6 / 33 件
  show f|30510 → 3 / 33 件
  show f|50000 → 3 / 33 件
