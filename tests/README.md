@@ -43,6 +43,7 @@ npm test
 | `busload` | バス負荷：フレームのビット数（参照実装 `gen/canbits.py` の結果 `data/canbits.json` と比べる）、ログからのビットレート推定、ID統計タブの表（平均は参照実装の値と一致することを確認済み）、グラフ・検索・信号の条件での利用 | `testdata/graph`、`data/canbits.json` |
 | `export` | グラフの保存：値の CSV（表示範囲・カーソル A〜B の区間とも、ASC から計算した値と完全一致）、PNG（形式と大きさ、カーソル表のぶん高くなること）、エクスポートメニューから、隠した信号を含めないこと | `data/long.*` |
 | `lenfield` | SOME/IP の長さフィールドの大きさ：ARXML の変換設定（設定なし・1 種類だけ・2 種類＋要素ごとの割り当て）どおりに作ったデータを読めること、構造体の長さフィールドによる読み飛ばし、共用体、DB管理の表示（日本語・英語） | `data/lf_*.arxml` |
+| `reassembly` | 組み立て：SOME/IP-TP（順不同・欠け、TP の応答の応答時間）、TCP をまたぐ SOME/IP（再送・欠けのあとの読み直し）、IPv4・IPv6 のフラグメント（順不同・欠け）。タブの表示、詳細、「未解読の内訳」 | `gen/eth_asm.py` → `testdata/ethernet/reassembly.asc` |
 | `cond` | 信号の条件：成り立つ区間の数と長さ（ASC から別に計算した値と一致することを確認済み）、トレースの絞り込み、前後への移動、書き間違いの知らせ方、Ethernet の信号 | `testdata/graph`、`testdata/ethernet` |
 | `container` | Container PDU の詳細表示と、グラフの各信号の値（別に計算した正解 `data/cont_exp.json` と比べる）。ARXML を分けたときの読み込み | `testdata/container`、`data/*.arxml` |
 | `graph` | 範囲バー、2本カーソルと区間統計（ASC から計算した値も並べて出す）、段の高さ、表示中リストの操作、信号の検索 | `data/long.*`、`testdata/graph` |

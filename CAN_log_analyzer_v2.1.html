@@ -581,11 +581,11 @@ function ethParse(b){const r={et:0,vlan:[]};if(b.length<14)return r;r.dst=b.suba
     if(pr===17&&q+8<=end){const ul=u16be(b,q+4);r.udp={sp:u16be(b,q),dp:u16be(b,q+2),len:ul};r.pay=q+8;r.payEnd=Math.min(end,ul>=8?q+ul:end);}
     else if(pr===6&&q+20<=end){const doff=(b[q+12]>>4)*4;r.tcp={sp:u16be(b,q),dp:u16be(b,q+2),seq:u32be(b,q+4),ack:u32be(b,q+8),fl:b[q+13]|((b[q+12]&1)<<8),win:u16be(b,q+14)};r.pay=Math.min(end,q+doff);r.payEnd=end;}};
   if(et===0x0800&&p+20<=b.length){const ihl=(b[p]&15)*4,tl=u16be(b,p+2),fw=u16be(b,p+6),fo=(fw&0x1FFF)*8,mf=!!(fw&0x2000),end=Math.min(b.length,tl>=20?p+tl:b.length);
-    r.ip={v:4,src:b.subarray(p+12,p+16),dst:b.subarray(p+16,p+20),proto:b[p+9],ttl:b[p+8],len:tl,id:u16be(b,p+4),frag:fo>0||mf,fo,mf};
+    r.ip={v:4,src:b.subarray(p+12,p+16),dst:b.subarray(p+16,p+20),proto:b[p+9],ttl:b[p+8],len:tl,id:u16be(b,p+4),frag:fo>0||mf,fo,mf,pl0:p+ihl,pl1:end};
     if(fo===0)l4(p+ihl,end,b[p+9]);}
-  else if(et===0x86DD&&p+40<=b.length){const end=Math.min(b.length,p+40+u16be(b,p+4));let nh=b[p+6],q=p+40,frag=false,fo=0;
-    for(let k=0;k<8&&(nh===0||nh===43||nh===60||nh===44)&&q+8<=end;k++){if(nh===44){frag=true;fo=u16be(b,q+2)>>3<<3;nh=b[q];q+=8;}else{const hl=(b[q+1]+1)*8;nh=b[q];q+=hl;}}
-    r.ip={v:6,src:b.subarray(p+8,p+24),dst:b.subarray(p+24,p+40),proto:nh,ttl:b[p+7],len:end-p,frag,fo};if(!fo)l4(q,end,nh);}
+  else if(et===0x86DD&&p+40<=b.length){const end=Math.min(b.length,p+40+u16be(b,p+4));let nh=b[p+6],q=p+40,frag=false,fo=0,mf=false,id=0;
+    for(let k=0;k<8&&(nh===0||nh===43||nh===60||nh===44)&&q+8<=end;k++){if(nh===44){frag=true;fo=u16be(b,q+2)>>3<<3;mf=!!(b[q+3]&1);id=u32be(b,q+4);nh=b[q];q+=8;}else{const hl=(b[q+1]+1)*8;nh=b[q];q+=hl;}}
+    r.ip={v:6,src:b.subarray(p+8,p+24),dst:b.subarray(p+24,p+40),proto:nh,ttl:b[p+7],len:end-p,frag,fo,mf,id,pl0:q,pl1:end};if(!fo)l4(q,end,nh);}
   else if(et===0x0806&&p+28<=b.length)r.arp={op:u16be(b,p+6),sha:b.subarray(p+8,p+14),spa:b.subarray(p+14,p+18),tha:b.subarray(p+18,p+24),tpa:b.subarray(p+24,p+28)};
   return r;}
 
@@ -632,9 +632,27 @@ function doipDecode(m){const d=m.body,ty=m.type;m.svc=DOIP[ty]||'Payload 0x'+hex
 const EP=['Ethernet','ARP','IPv4','IPv6','UDP','TCP','SOME/IP','SOME/IP-SD','DoIP','PDU','ICMP'];
 const EP_ETH=0,EP_ARP=1,EP_IP4=2,EP_IP6=3,EP_UDP=4,EP_TCP=5,EP_SI=6,EP_SD=7,EP_DOIP=8,EP_PDU=9,EP_ICMP=10;
 class GA{constructor(A){this.A=A;this.a=new A(1024);this.n=0;}push(v){if(this.n>=this.a.length){const b=new this.A(this.a.length*2);b.set(this.a);this.a=b;}this.a[this.n++]=v;}get(){return this.a.subarray(0,this.n);}}
+// part（フレームの役割）: 1 = TCP でつなげる途中、2 = SOME/IP-TP の途中のセグメント、3 = IP フラグメント（後で組み立て）、4 = IP フラグメントを組み立てたフレーム、5 = TCP の再送（重複したデータ）
 function ethAnalyze(E,defs){
-  const pc=new Uint8Array(E.n),fr=new GA(Uint32Array),of=new GA(Uint32Array),ln=new GA(Uint32Array),kd=new GA(Uint8Array),dt=new GA(Float64Array),doip=[],tcp=new Map(),pend=new Map(),dpend=new Map();
-  const addMsg=(i,abs,len,k)=>{fr.push(i);of.push(abs);ln.push(len);kd.push(k);dt.push(NaN);};
+  const pc=new Uint8Array(E.n),part=new Uint8Array(E.n),asmAt=new Int32Array(E.n).fill(-1),fr=new GA(Uint32Array),of=new GA(Uint32Array),ln=new GA(Uint32Array),kd=new GA(Uint8Array),dt=new GA(Float64Array),doip=[],tcp=new Map(),pend=new Map(),dpend=new Map(),frags=new Map(),tpm=new Map(),asm=new Map(),via=new Map();
+  // メッセージを登録。d がフレームのバイト列の一部ならその位置、そうでなければ（組み立てたもの）コピーを持つ
+  const addMsg=(i,d,p,len,k,how)=>{const b=E.bytes(i),o=d.byteOffset+p-b.byteOffset;
+    if(d.buffer===b.buffer&&o>=0&&o+len<=b.length)of.push(o);else{asm.set(fr.n,d.slice(p,p+len));of.push(0);}
+    if(how)via.set(fr.n,how);fr.push(i);ln.push(len);kd.push(k);dt.push(NaN);};
+  const rtt=(i,m)=>{const h=someipHdr(m,0),key=h.id+'.'+h.cli+'.'+h.ses,mt=h.mt&~0x20; // 応答時間（要求→応答）
+    if(mt===0x00)pend.set(key,E.t[i]);else if((mt===0x80||mt===0x81)&&pend.has(key)){dt.a[dt.n-1]=(E.t[i]-pend.get(key))*1000;pend.delete(key);}};
+  const flow=r=>{const l=r.udp||r.tcp;return ipS(r.ip)+':'+l.sp+'>'+ipD(r.ip)+':'+l.dp;};
+  // SOME/IP-TP: オフセット（16 バイト単位）と続きのフラグで分けられたセグメントを組み立てる
+  const tp=(i,r,m)=>{if(m.length<20)return;const off=u32be(m,16)&~0xF,more=m[19]&1,key=flow(r)+'|'+u32be(m,0)+'.'+u32be(m,8)+'.'+m[14];
+    let T=tpm.get(key);if(!T||off===0)tpm.set(key,T={hdr:null,parts:[],fr:[],total:-1});
+    if(off===0)T.hdr=m.slice(0,16);T.parts.push([off,m.slice(20)]);T.fr.push(i);if(!more)T.total=off+m.length-20;
+    if(T.total<0||!T.hdr)return;T.parts.sort((a,b)=>a[0]-b[0]);let got=0;for(const [o,d] of T.parts){if(o>got)return;got=Math.max(got,o+d.length);}if(got<T.total)return;
+    const msg=new Uint8Array(16+T.total);msg.set(T.hdr);msg[14]&=~0x20;msg.set([T.total+8>>>24&255,T.total+8>>>16&255,T.total+8>>>8&255,T.total+8&255],4);
+    for(const [o,d] of T.parts)msg.set(d.subarray(0,Math.max(0,Math.min(d.length,T.total-o))),16+o);
+    for(const f of T.fr)if(f!==i){part[f]=part[f]||2;asmAt[f]=i;}
+    addMsg(i,msg,0,msg.length,2,{tp:T.fr.length,fr:[...new Set(T.fr)]});rtt(i,msg);tpm.delete(key);};
+  const msg=(i,r,d,p,len,k,how)=>{addMsg(i,d,p,len,k,how);if(k)return;const m=d.subarray(p,p+len);if(m[14]&0x20)tp(i,r,m);else rtt(i,m);};
+  const isSi=(d,p)=>d[p+12]===1&&SOMEIP_MT[d[p+14]&~0x20]!=null&&u32be(d,p+4)>=8;
   const doipMsgs=(i,r,b,d,isTcp)=>{let p=0,n=0;const ip=r.ip,L=d.length;
     while(p+8<=L){const v=d[p],iv=d[p+1];if((v^iv)!==0xFF)return{used:L,n,bad:true};const len=u32be(d,p+4);if(p+8+len>L)break;
       const m=doipDecode({t:E.t[i],i,ch:E.ch[i],tx:E.dir[i]===1,src:ipS(ip),dst:ipD(ip),sp:(r.udp||r.tcp).sp,dp:(r.udp||r.tcp).dp,tcp:isTcp,ver:v,type:u16be(d,p+2),len,body:d.slice(p+8,p+8+len)});
@@ -645,24 +663,51 @@ function ethAnalyze(E,defs){
           if(hit>=0){m.dt=(m.t-Lq[hit].t0)*1000;if(m.kind==='Pos'||m.nrc!==0x78)Lq.splice(hit,1);}}}
       doip.push(m);n++;p+=8+len;}
     return{used:p,n};};
+  // TCP は流れごとに順番どおりにつなげる（欠けたら捨てて、次のセグメントの先頭から読み直す）
+  const tcpJoin=(r,l,d)=>{const k=flow(r);let s=tcp.get(k);if(!s)tcp.set(k,s={next:null,buf:new Uint8Array(0),fr:[],si:false});
+    if(l.fl&2){s.next=(l.seq+1)>>>0;s.buf=new Uint8Array(0);s.fr=[];}
+    if(!d.length)return null;let add=d;if(s.next!=null){const diff=(l.seq-s.next)|0;if(diff<0)add=-diff<d.length?d.subarray(-diff):new Uint8Array(0);else if(diff>0){s.buf=new Uint8Array(0);s.fr=[];}}
+    s.next=(l.seq+d.length)>>>0;if(!add.length)return{dup:true,s};
+    let nb=add;if(s.buf.length){nb=new Uint8Array(s.buf.length+add.length);nb.set(s.buf);nb.set(add,s.buf.length);}return{s,nb};};
+  const tcpSi=(i,r,l,d)=>{const j=tcpJoin(r,l,d);if(!j)return EP_TCP;if(j.dup){if(!j.s.si)return EP_TCP;part[i]=5;return EP_SI;}const {s,nb}=j;let p=0,n=0,bad=false,c0=-1;
+    while(p+8<=nb.length){let k;const pd=defs&&defs.get(u32be(nb,p));if(pd&&pd.kind==='pdu')k=1;else if(nb.length-p<16)break;else if(isSi(nb,p))k=0;else{bad=true;break;}
+      const len=8+u32be(nb,p+4);if(len>(1<<24)){bad=true;break;}if(p+len>nb.length)break;
+      if(c0<0)c0=k?EP_PDU:(u16be(nb,p)===0xFFFF&&u16be(nb,p+2)===0x8100?EP_SD:EP_SI);
+      const span=s.fr.length&&p===0?[...s.fr,i]:null;msg(i,r,nb,p,len,k,span?{tcp:span.length,fr:span}:null);n++;p+=len;}
+    if(n){for(const f of s.fr)if(f!==i){asmAt[f]=i;if(pc[f]===EP_TCP){pc[f]=c0===EP_PDU?EP_PDU:EP_SI;part[f]=1;}}s.si=true;} // 先に届いた途中のセグメントも SOME/IP に
+    if(bad){s.buf=new Uint8Array(0);s.fr=[];s.si=false;return n?c0:EP_TCP;}
+    s.buf=nb.slice(p);s.fr=s.buf.length?(n?[i]:[...s.fr,i]):[];
+    if(n)return c0;if(s.si||(nb.length>=16&&isSi(nb,0))){s.si=true;part[i]=1;return EP_SI;}return EP_TCP;};
+  // UDP・TCP のデータ（d）を読む。分類を返す
+  const l4=(i,r,b,d,isTcp)=>{const l=r.udp||r.tcp;let c=isTcp?EP_TCP:EP_UDP;
+    if(l.sp===13400||l.dp===13400){
+      if(!isTcp){if(doipMsgs(i,r,b,d,false).n)c=EP_DOIP;}
+      else{const j=tcpJoin(r,l,d);if(d.length)c=EP_DOIP;if(j&&!j.dup){const res=doipMsgs(i,r,b,j.nb,true);j.s.buf=res.bad?new Uint8Array(0):j.nb.slice(res.used);}}
+      return c;}
+    if(isTcp)return tcpSi(i,r,l,d);
+    let L=someipSplit(d),k=0;if(!L.length&&defs&&defs.size){L=soadSplit(d,defs);k=1;}
+    if(!L.length)return c;for(const [p,len] of L)msg(i,r,d,p,len,k,null);
+    const h0=someipHdr(d,L[0][0]);return k?EP_PDU:(h0.svc===0xFFFF&&h0.meth===0x8100?EP_SD:EP_SI);};
   for(let i=0;i<E.n;i++){const b=E.bytes(i),r=ethParse(b);let c=EP_ETH;
     if(r.arp)c=EP_ARP;else if(r.ip){c=r.ip.v===4?EP_IP4:EP_IP6;if(r.ip.proto===1||r.ip.proto===58)c=EP_ICMP;}
-    if(r.udp||r.tcp){const l=r.udp||r.tcp;c=r.udp?EP_UDP:EP_TCP;const d=b.subarray(r.pay,r.payEnd);
-      if(l.sp===13400||l.dp===13400){
-        if(r.udp){if(doipMsgs(i,r,b,d,false).n)c=EP_DOIP;}
-        else{ // TCP は流れごとにつなげてから DoIP を切り出す（順番どおりに届いた分だけ）
-          const k=ipS(r.ip)+':'+l.sp+'>'+ipD(r.ip)+':'+l.dp;let s=tcp.get(k);if(!s)tcp.set(k,s={next:null,buf:new Uint8Array(0)});
-          if(l.fl&2){s.next=(l.seq+1)>>>0;s.buf=new Uint8Array(0);}
-          if(d.length){let add=d;if(s.next!=null){const diff=(l.seq-s.next)|0;if(diff<0)add=-diff<d.length?d.subarray(-diff):new Uint8Array(0);else if(diff>0)s.buf=new Uint8Array(0);}
-            s.next=(l.seq+d.length)>>>0;if(add.length){const nb=new Uint8Array(s.buf.length+add.length);nb.set(s.buf);nb.set(add,s.buf.length);const res=doipMsgs(i,r,b,nb,true);s.buf=res.bad?new Uint8Array(0):nb.slice(res.used);}
-            c=EP_DOIP;}}}
-      else{let L=someipSplit(d),k=0;if(!L.length&&defs&&defs.size){L=soadSplit(d,defs);k=1;}
-        if(L.length){for(const [p,len] of L){addMsg(i,r.pay+p,len,k);
-            if(!k){const h=someipHdr(b,r.pay+p),key=h.id+'.'+h.cli+'.'+h.ses,mt=h.mt&~0x20;
-              if(mt===0x00)pend.set(key,E.t[i]);else if((mt===0x80||mt===0x81)&&pend.has(key)){dt.a[dt.n-1]=(E.t[i]-pend.get(key))*1000;pend.delete(key);}}}
-          const h0=someipHdr(b,r.pay+L[0][0]);c=k?EP_PDU:(h0.svc===0xFFFF&&h0.meth===0x8100?EP_SD:EP_SI);}}}
+    if(r.ip&&r.ip.frag&&r.ip.pl1>r.ip.pl0){ // IP フラグメントは全部そろったら組み立てる
+      const ip=r.ip,key=ip.v+'|'+ipS(ip)+'|'+ipD(ip)+'|'+ip.proto+'|'+ip.id;let F=frags.get(key);if(!F)frags.set(key,F={parts:[],fr:[],total:-1});
+      F.parts.push([ip.fo,b.slice(ip.pl0,ip.pl1)]);F.fr.push(i);if(!ip.mf)F.total=ip.fo+ip.pl1-ip.pl0;pc[i]=c;part[i]=3;
+      if(F.total<0)continue;F.parts.sort((a,b)=>a[0]-b[0]);let got=0,ok=true;for(const [o,d] of F.parts){if(o>got){ok=false;break;}got=Math.max(got,o+d.length);}if(!ok||got<F.total)continue;
+      const buf=new Uint8Array(F.total);for(const [o,d] of F.parts)buf.set(d.subarray(0,Math.max(0,Math.min(d.length,F.total-o))),o);frags.delete(key);
+      const rr={ip:r.ip},pr=ip.proto;
+      if(pr===17&&buf.length>=8){const ul=u16be(buf,4);rr.udp={sp:u16be(buf,0),dp:u16be(buf,2),len:ul};}
+      else if(pr===6&&buf.length>=20)rr.tcp={sp:u16be(buf,0),dp:u16be(buf,2),seq:u32be(buf,4),ack:u32be(buf,8),fl:buf[13]|((buf[12]&1)<<8),win:u16be(buf,14)};
+      const p0=rr.udp?8:rr.tcp?(buf[12]>>4)*4:0,p1=rr.udp?Math.min(buf.length,Math.max(8,rr.udp.len)):buf.length,n0=fr.n;
+      if(rr.udp||rr.tcp)c=l4(i,rr,b,buf.subarray(p0,p1),!!rr.tcp);
+      for(let k=n0;k<fr.n;k++)if(!via.has(k))via.set(k,{ip:F.fr.length,fr:F.fr.slice()});
+      for(const f of F.fr){pc[f]=c;if(f!==i){part[f]=3;asmAt[f]=i;}}part[i]=4;continue;}
+    if(r.udp||r.tcp)c=l4(i,r,b,b.subarray(r.pay,r.payEnd),!!r.tcp);
     pc[i]=c;}
-  return{pc,si:{fr:fr.get(),off:of.get(),len:ln.get(),kind:kd.get(),dt:dt.get(),n:fr.n},doip};}
+  const inc={tp:0,tcp:0};for(const T of tpm.values())inc.tp+=T.fr.length;for(let i=0;i<E.n;i++)if(part[i]===1&&asmAt[i]<0)inc.tcp++; // 組み立てられずに残ったもの
+  return{pc,part,asmAt,inc,si:{fr:fr.get(),off:of.get(),len:ln.get(),kind:kd.get(),dt:dt.get(),n:fr.n,asm,via},doip};}
+// SOME/IP・SoAd PDU のメッセージ k のバイト列（組み立てたものはコピー）
+function siBytes(E,A,k){const a=A.si.asm.get(k);if(a)return a;return E.bytes(A.si.fr[k]).subarray(A.si.off[k],A.si.off[k]+A.si.len[k]);}
 
 // SOME/IP の中身を ARXML の定義で信号に分ける。def.kind 'pdu' = SoAd の I-PDU（ビット位置で配置）、'svc' = サービス定義（SOME/IP の直列化で並ぶ）
 function ethSignals(def,m,isPdu){
@@ -1003,7 +1048,7 @@ function parseARXML(text){
 async function readText(f){const b=new Uint8Array(await f.arrayBuffer());
   try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(e){return new TextDecoder('shift_jis').decode(b);}}
 
-if(typeof module!=='undefined'&&module.exports)module.exports={canBits,MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx,EthStore,ethParse,ethAnalyze,ethSignals,someipHdr,someipSplit,sdSummary,doipDecode,EP,mtName,ipS,ipD,macS};
+if(typeof module!=='undefined'&&module.exports)module.exports={siBytes,canBits,MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx,EthStore,ethParse,ethAnalyze,ethSignals,someipHdr,someipSplit,sdSummary,doipDecode,EP,mtName,ipS,ipD,macS};
 
 </script>
 <script>
@@ -1548,9 +1593,13 @@ const ethE=()=>S&&S.eth;
 const ethDir=i=>ethE().dir[i]?'Tx':'Rx';
 const ethAddr=(r,src)=>{if(r.ip){const a=src?ipS(r.ip):ipD(r.ip),l=r.udp||r.tcp,p=l?(src?l.sp:l.dp):null;return p!=null?(r.ip.v===6?`[${a}]:${p}`:`${a}:${p}`):a;}if(r.arp)return ip4S(src?r.arp.spa:r.arp.tpa);return r.src?macS(src?r.src:r.dst):'';};
 // SOME/IP・SoAd PDU のメッセージ k の中身
-function siAt(k){const E=ethE(),i=EA.si.fr[k],b=E.bytes(i),m=b.subarray(EA.si.off[k],EA.si.off[k]+EA.si.len[k]),pdu=EA.si.kind[k]===1;
-  const id=u32be(m,0),h=pdu?null:someipHdr(m,0);return{i,b,m,pdu,id,h,def:EDEFS.get(id)||null,sd:!pdu&&h.svc===0xFFFF&&h.meth===0x8100};}
-const siSig=x=>x.def&&!x.sd?ethSignals(x.def,x.m,x.pdu):[];
+function siAt(k){const E=ethE(),i=EA.si.fr[k],b=E.bytes(i),m=siBytes(E,EA,k),pdu=EA.si.kind[k]===1;
+  const id=u32be(m,0),h=pdu?null:someipHdr(m,0);return{k,i,b,m,pdu,id,h,def:EDEFS.get(id)||null,sd:!pdu&&h.svc===0xFFFF&&h.meth===0x8100,via:EA.si.via.get(k)||null,tps:!pdu&&!!(h.mt&0x20)};}
+const siSig=x=>x.def&&!x.sd&&!x.tps?ethSignals(x.def,x.m,x.pdu):[]; // TP の途中のセグメントは読まない（組み立てたメッセージで読む）
+// 組み立てたメッセージの元: TP のセグメント・TCP のセグメント・IP フラグメント
+const viaS=v=>v.tp?$t(`SOME/IP-TP ${v.tp} セグメントを組み立て`,`reassembled from ${v.tp} SOME/IP-TP segments`):v.tcp?$t(`TCP ${v.tcp} セグメントをつなげたもの`,`joined from ${v.tcp} TCP segments`):$t(`IP フラグメント ${v.ip} 個を組み立て`,`reassembled from ${v.ip} IP fragments`);
+const tpS=x=>{const off=x.m.length>=20?u32be(x.m,16)&~0xF:0,more=x.m.length>=20&&x.m[19]&1;return $t(`TP セグメント: オフセット ${off} B・${x.m.length-20} B・${more?'続きあり':'最後'}`,`TP segment: offset ${off} B, ${x.m.length-20} B, ${more?'more follow':'last'}`);};
+const asmGo=i=>EA.asmAt[i]>=0?$t(`（#${EA.asmAt[i]+1} で完結）`,` (completed in #${EA.asmAt[i]+1})`):'';
 const sigTxt=s=>s.sig.str?`"${s.text}"`:`${fmtNum(s.phys)}${s.sig.unit?' '+s.sig.unit:''}${s.text?` (${s.text})`:''}`;
 const siIdS=x=>x.pdu?`PDU 0x${hex(x.id,8)}`:`${hex(x.h.svc,4)}.${hex(x.h.meth,4)}`;
 const siType=x=>x.pdu?'PDU':x.sd?'SD':mtName(x.h.mt)+(x.h.rc?` · ${SOMEIP_RC[x.h.rc]||'rc 0x'+hex(x.h.rc,2)}`:'');
@@ -1559,10 +1608,15 @@ const tcpFl=f=>[[2,'SYN'],[16,'ACK'],[1,'FIN'],[4,'RST'],[8,'PSH']].filter(([v])
 function ethInfo(i,r){const c=EA.pc[i];
   if(r.arp)return r.arp.op===1?$t(`${ip4S(r.arp.tpa)} はどこ？ ${ip4S(r.arp.spa)} より`,`Who has ${ip4S(r.arp.tpa)}? Tell ${ip4S(r.arp.spa)}`):`${ip4S(r.arp.spa)} is at ${macS(r.arp.sha)}`;
   if(c===EP_ICMP){const b=ethE().bytes(i),q=r.l3+(r.ip.v===4?(b[r.l3]&15)*4:40),ty=b[q];return`ICMP ${({0:'Echo reply',8:'Echo request',3:'Destination unreachable',11:'Time exceeded',128:'Echo request',129:'Echo reply'})[ty]||'type '+ty}`;}
-  if(r.ip&&r.ip.frag&&!r.udp&&!r.tcp)return $t(`IP フラグメント (オフセット ${r.ip.fo})`,`IP fragment (offset ${r.ip.fo})`);
+  const pt=EA.part[i];
+  if(pt===3)return $t(`IP フラグメント (オフセット ${r.ip.fo})`,`IP fragment (offset ${r.ip.fo})`)+(asmGo(i)||$t('・そろわず',', incomplete'));
+  if(pt===5)return $t('TCP の再送（重複したデータ）','TCP retransmission (duplicate data)')+(r.tcp?` Seq=${r.tcp.seq} Len=${Math.max(0,r.payEnd-r.pay)}`:'');
   if(c===EP_SI||c===EP_SD||c===EP_PDU){const L=[];for(let k=EA.first[i];k>=0&&k<EA.si.n&&EA.si.fr[k]===i;k++){const x=siAt(k);
-      L.push(x.sd?'SD '+sdSummary(x.m,0,x.h.len).join(', '):`${siIdS(x)} ${x.pdu?'':mtName(x.h.mt)+' '}${x.def?x.def.name:''}`.trim());}
+      L.push(x.sd?'SD '+sdSummary(x.m,0,x.h.len).join(', '):`${siIdS(x)} ${x.pdu?'':mtName(x.h.mt)+' '}${x.def?x.def.name:''}${x.via?` [${viaS(x.via)}]`:''}`.trim());}
+    if(!L.length&&pt===1)return $t('SOME/IP（TCP）: 続きのセグメント','SOME/IP (TCP): continued in later segments')+asmGo(i);
     return L.join(' | ');}
+  if(pt===4&&r.ip&&!r.udp&&!r.tcp)return $t(`IP フラグメント (オフセット ${r.ip.fo})・組み立て済み`,`IP fragment (offset ${r.ip.fo}), reassembled`);
+  if(r.ip&&r.ip.frag&&!r.udp&&!r.tcp)return $t(`IP フラグメント (オフセット ${r.ip.fo})・そろわず`,`IP fragment (offset ${r.ip.fo}), incomplete`);
   if(c===EP_DOIP){const L=EA.dfr.get(i);if(L)return L.map(m=>`${m.svc}${m.detail?' '+m.detail:''}`).join(' | ');}
   if(r.tcp)return`${r.tcp.sp} → ${r.tcp.dp} [${tcpFl(r.tcp.fl)}] Seq=${r.tcp.seq} Ack=${r.tcp.ack} Len=${Math.max(0,r.payEnd-r.pay)}`;
   if(r.udp)return`${r.udp.sp} → ${r.udp.dp} Len=${Math.max(0,r.payEnd-r.pay)}`;
@@ -1610,9 +1664,12 @@ function hexDump(b,hl){let h='';for(let o=0;o<b.length;o+=8){const s=b.subarray(
 function siBlock(k,focus){const x=siAt(k),h=x.h;let o=`<div class="xmsg${focus?' on':''}"><h3 class="mono">${x.sd?'SOME/IP-SD':x.pdu?'SoAd PDU':'SOME/IP'} ${siIdS(x)} ${x.def?esc(x.def.name):''}</h3>`;
   if(x.pdu)o+=`<div class="hint mono">${$t('ヘッダーID','Header ID')} 0x${hex(x.id,8)} · ${$t('長さ','length')} ${x.m.length-8} B</div>`;
   else o+=`<div class="hint mono">Service 0x${hex(h.svc,4)} · ${h.meth&0x8000?'Event':'Method'} 0x${hex(h.meth,4)} · Length ${h.len} · Client 0x${hex(h.cli,4)} · Session 0x${hex(h.ses,4)} · Proto v${h.pv} · Iface v${h.iv} · ${esc(mtName(h.mt))} · ${esc(SOMEIP_RC[h.rc]||'0x'+hex(h.rc,2))}${isNaN(EA.si.dt[k])?'':` · ${$t('応答','resp')} ${EA.si.dt[k].toFixed(2)} ms`}</div>`;
+  if(x.via)o+=`<div class="hint">${esc(viaS(x.via))}: ${x.via.fr.map(f=>'#'+(f+1)).join(', ')}</div>`;
+  if(x.tps){o+=`<p class="hint">${esc(tpS(x))}${asmGo(x.i)&&EA.part[x.i]===2?esc(asmGo(x.i)):''}${$t('。','. ')}${$t('信号は組み立てたメッセージで表示します。','Signals are shown on the reassembled message.')}</p>`;return o+'</div>';}
   if(x.sd){const L=sdSummary(x.m,0,h.len);o+=L.length?`<ul class="mono sdl">${L.map(e=>`<li>${esc(e)}</li>`).join('')}</ul>`:'';}
   else if(x.def){const L=siSig(x);o+=L.length?`<table><tr><th>${$t('信号','Signal')}</th><th>${$t('物理値','Physical')}</th><th>raw</th><th></th></tr>${L.map((s,j)=>`<tr><td>${esc(s.sig.name)}</td><td>${esc(sigTxt(s))}</td><td class="dim">${s.sig.str?'':typeof s.raw==='number'?s.raw:String(s.raw)}</td><td>${s.sig.str?'':`<button class="sm" data-eg="${k}:${j}">${$t('グラフ','Graph')}</button>`}</td></tr>`).join('')}</table>`:`<p class="hint">${$t('この方向のメッセージには値がありません（または中身が定義と合いません）。','This message carries no values in this direction (or its content does not match the definition).')}</p>`;}
   else o+=`<p class="hint">${$t('定義なし。SOME/IP のサービス定義や SoAd の PDU を含む ARXML を「DB管理」で読み込むと信号をデコードできます。','No definition. Load an ARXML with the SOME/IP service definitions or SoAd PDUs in "DB manager" to decode the signals.')}</p>`;
+  if(x.via)o+=`<div class="hint">${$t('組み立てたメッセージ','Reassembled message')} (${x.m.length} B)</div>`+hexDump(x.m.length>512?x.m.subarray(0,512):x.m);
   return o+'</div>';}
 function showEth(i,focusK){const E=ethE(),b=E.bytes(i),r=ethParse(b),d=$('#xdet');let h=`<div class="det"><h2>${EP[EA.pc[i]]} <span class="dim mono" style="font-size:13px">#${i+1}</span></h2><div class="hint mono">t=${E.t[i].toFixed(6)} s · Ch${E.ch[i]} · ${ethDir(i)} · ${E.len[i]} B</div><table>`;
   const row=(k,v)=>`<tr><th>${k}</th><td>${v}</td></tr>`;
@@ -1658,7 +1715,7 @@ function addEthSeries(id,name){const {t,v,sig}=ethSeries(id,name);
 function ethReportData(){const E=ethE(),raw=new Map(),und=new Map(),mis=new Map(),R={frag:0,rawN:0,undN:0,misN:0};
   const add=(M,k,o)=>{let g=M.get(k);if(!g)M.set(k,g={...o,n:0,ch:new Set()});g.n++;return g;};
   for(let i=0;i<E.n;i++){const c=EA.pc[i];if(c!==EP_UDP&&c!==EP_TCP&&c!==EP_IP4&&c!==EP_IP6)continue;const b=E.bytes(i),r=ethParse(b);
-    if(r.ip&&r.ip.frag&&!r.udp&&!r.tcp){R.frag++;continue;}const l=r.udp||r.tcp;if(!l)continue;const d=b.subarray(r.pay,r.payEnd);if(!d.length)continue;
+    if(EA.part[i]===4||EA.part[i]===5||EA.part[i]===3&&EA.asmAt[i]>=0)continue;if(EA.part[i]===3||r.ip&&r.ip.frag&&!r.udp&&!r.tcp){R.frag++;continue;}const l=r.udp||r.tcp;if(!l)continue;const d=b.subarray(r.pay,r.payEnd);if(!d.length)continue;
     let why='other',id=null;
     if(l.sp===3496||l.dp===3496)why='tls';
     else{let q=0;while(q+8<=d.length){const L=u32be(d,q+4);if(L>65535)break;q+=8+L;} // [ID][長さ] の並びでちょうど終わるか
@@ -1689,16 +1746,20 @@ function ethReport(){const E=ethE(),d=$('#xdet');if(!E||!EA){d.innerHTML=`<p cla
   h+=`<h3>${$t('2. Ethernet の定義（ARXML）','2. Ethernet definitions (ARXML)')}</h3>`+(EDEFS.size?`<p class="hint">${$t(`サービス定義 ${nS} 件、ヘッダーID付きの PDU ${nP} 件`,`${nS} service definitions, ${nP} PDUs with header IDs`)}</p>`:`<p>${who('arxml')} ${$t('Ethernet の定義がありません。SOME/IP のサービス定義かヘッダーID付きの PDU を含む ARXML を「DB管理」で追加してください。CAN の定義だけの ARXML では SOME/IP は読めません。','No Ethernet definitions. Add an ARXML with SOME/IP service definitions or PDUs with header IDs in "DB manager". An ARXML with CAN definitions only cannot decode SOME/IP.')}</p>`)+(ar.length?`<ul class="rwl">${ar.map(s=>`<li>${s}</li>`).join('')}</ul>`:'');
   // 3. 分類できなかったデータ
   const RW={tls:['tool',$t('DoIP over TLS（ポート 3496）。暗号化されているため読めません。','DoIP over TLS (port 3496). It is encrypted and cannot be read.')],
-    si_tcp:['tool',$t('SOME/IP の形ですが、TCP のセグメントをまたいでいます（未対応）。','Looks like SOME/IP, but spans several TCP segments (not supported).')],
-    si_short:['tool',$t('SOME/IP の形ですが、データが長さフィールドより短い。SOME/IP-TP の分割か IP フラグメントの可能性があります（未対応）。','Looks like SOME/IP, but the data is shorter than its length field: probably split by SOME/IP-TP or IP fragmentation (not supported).')],
+    si_tcp:['log',$t('SOME/IP の形ですが、TCP の前のセグメントが欠けている（記録の途中から、または取りこぼし）ため、つなげられません。','Looks like SOME/IP, but earlier TCP segments are missing (the recording started mid-stream, or frames were lost), so it cannot be joined.')],
+    si_short:['log',$t('SOME/IP の形ですが、データが長さフィールドより短い。TP フラグのない分割か、記録が切れている可能性があります（SOME/IP-TP と IP フラグメントは組み立てます）。','Looks like SOME/IP, but the data is shorter than its length field: split without the TP flag, or truncated in the recording (SOME/IP-TP and IP fragments are reassembled).')],
     si_len:['log',$t('SOME/IP の形ですが、長さフィールドと UDP のデータ長が合いません。','Looks like SOME/IP, but the length field does not match the UDP data length.')],
     pdu_noid:['arxml',''],other:['tool',$t('SOME/IP・DoIP・SoAd PDU の形ではありません（ほかのプロトコル）。DoIP なら 13400 以外のポートを使っている可能性があります。','Not SOME/IP, DoIP or a SoAd PDU (another protocol). If it is DoIP, it may use a port other than 13400.')]};
   h+=`<h3>${$t('3. 分類できなかった UDP / TCP','3. UDP / TCP data that was not recognized')}</h3>`;
-  if(!D.raw.length&&!D.R.frag)h+=`<p class="hint">${$t('なし','None')}</p>`;
-  else{h+=`<table><tr><th>${$t('ポート','Ports')}</th><th class="r">${$t('件数','Count')}</th><th>${$t('理由','Reason')}</th><th></th></tr>`+D.raw.slice(0,top).map(g=>{const [w,t]=RW[g.why];const tx=g.why==='pdu_noid'?$t(`SoAd PDU の形（ID 0x${hex(g.id,8)}）。この ID が ARXML にありません。`,`Looks like a SoAd PDU (ID 0x${hex(g.id,8)}); this ID is not in the ARXML.`):t;
+  const inc=EA.inc,incL=[];
+  if(inc.tp)incL.push(`${who('log')} ${$t(`組み立てられなかった SOME/IP-TP のセグメント ${inc.tp} 件。同じメッセージのセグメントが欠けています（取りこぼしか、記録の始め・終わり）。`,`${inc.tp} SOME/IP-TP segments could not be reassembled: other segments of the same message are missing (lost, or at the start or end of the recording).`)}`);
+  if(inc.tcp)incL.push(`${who('log')} ${$t(`完結しなかった TCP の SOME/IP のセグメント ${inc.tcp} 件。後ろのセグメントが欠けているか、記録が途中で終わっています。`,`${inc.tcp} TCP segments of SOME/IP did not complete a message: later segments are missing, or the recording ends mid-message.`)}`);
+  if(!D.raw.length&&!D.R.frag&&!incL.length)h+=`<p class="hint">${$t('なし','None')}</p>`;
+  else{if(D.raw.length)h+=`<table><tr><th>${$t('ポート','Ports')}</th><th class="r">${$t('件数','Count')}</th><th>${$t('理由','Reason')}</th><th></th></tr>`+D.raw.slice(0,top).map(g=>{const [w,t]=RW[g.why];const tx=g.why==='pdu_noid'?$t(`SoAd PDU の形（ID 0x${hex(g.id,8)}）。この ID が ARXML にありません。`,`Looks like a SoAd PDU (ID 0x${hex(g.id,8)}); this ID is not in the ARXML.`):t;
       return`<tr><td class="mono">${g.pr} ${g.pa}↔${g.pb}${g.id!=null&&g.why!=='pdu_noid'?`<br><span class="dim">ID ${hex(g.id>>>16,4)}.${hex(g.id&0xFFFF,4)}</span>`:''}</td><td class="r">${g.n}</td><td>${who(w)} ${esc(tx)}</td><td>${go('f',String(g.pb===13400||g.pb===30490?g.pa:g.pb))}</td></tr>`;}).join('')+'</table>';
     if(D.raw.length>top)h+=`<p class="hint">${$t(`ほか ${D.raw.length-top} 組`,`and ${D.raw.length-top} more`)}</p>`;
-    if(D.R.frag)h+=`<p>${who('tool')} ${$t(`IP フラグメント ${D.R.frag} 件。結合は未対応のため、中身は読めません。`,`${D.R.frag} IP fragments. Reassembly is not supported, so their content cannot be read.`)}</p>`;}
+    if(D.R.frag)h+=`<p>${who('log')} ${$t(`組み立てられなかった IP フラグメント ${D.R.frag} 件。同じデータグラムのフラグメントが欠けています（取りこぼしか、記録の始め・終わり）。`,`${D.R.frag} IP fragments could not be reassembled: other fragments of the same datagram are missing (lost, or at the start or end of the recording).`)}</p>`;}
+    for(const l of incL)h+=`<p>${l}</p>`;
   // 4. 定義のない SOME/IP
   const UW={service:x=>$t(`サービス 0x${hex(x.h.svc,4)} が ARXML にありません。`,`Service 0x${hex(x.h.svc,4)} is not in the ARXML.`),method:x=>$t(`サービス 0x${hex(x.h.svc,4)} はありますが、${x.h.meth&0x8000?'イベント':'メソッド'} 0x${hex(x.h.meth,4)} がありません。`,`Service 0x${hex(x.h.svc,4)} exists, but ${x.h.meth&0x8000?'event':'method'} 0x${hex(x.h.meth,4)} does not.`),
     bit:x=>$t(`最上位ビットだけが違う ID（0x${hex(x.h.meth^0x8000,4)}）が定義にあります。イベントかメソッドかの扱いが ARXML と違う可能性があります。`,`An ID that differs only in the top bit (0x${hex(x.h.meth^0x8000,4)}) is defined. The ARXML may treat it as a method instead of an event, or the reverse.`),

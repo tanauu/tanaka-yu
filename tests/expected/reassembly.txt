@@ -1,0 +1,107 @@
+generator = testdata: true
+#1 SOME/IP part=2 →#3
+#2 SOME/IP part=2 →#3
+#3 SOME/IP part=0
+#4 SOME/IP part=0
+#5 SOME/IP part=2 →#7
+#6 SOME/IP part=2 →#7
+#7 SOME/IP part=0
+#8 SOME/IP part=0
+#9 SOME/IP part=0
+#10 SOME/IP part=1 →#11
+#11 SOME/IP part=0 →#12
+#12 SOME/IP part=0
+#13 SOME/IP part=5
+#14 TCP part=0
+#15 SOME/IP part=1
+#16 SOME/IP part=0
+#17 SOME/IP part=3 →#19
+#18 SOME/IP part=3 →#19
+#19 SOME/IP part=4
+#20 SOME/IP part=3 →#21
+#21 SOME/IP part=4
+#22 IPv4 part=3
+inc {"tp":2,"tcp":1}
+si#0 fr#1 kind=0 12348005 Notification (TP) ses=1 len=36
+si#1 fr#2 kind=0 12348005 Notification (TP) ses=1 len=32
+si#2 fr#3 kind=0 12348005 Notification (TP) ses=1 len=36
+si#3 fr#3 kind=2 12348005 Notification ses=1 len=60 (copy) via={"tp":3,"fr":[0,1,2]} end=60/60 | 40 signals: Trace[0]=0, Trace[1]=1, Trace[2]=2 … Trace[39]=39
+si#4 fr#4 kind=0 12340001 Request ses=7 len=17 end=17/17 | mode=3
+si#5 fr#5 kind=0 12340001 Response (TP) ses=7 len=52
+si#6 fr#6 kind=0 12340001 Response (TP) ses=7 len=52
+si#7 fr#7 kind=0 12340001 Response (TP) ses=7 len=25
+si#8 fr#7 kind=2 12340001 Response ses=7 len=85 (copy) via={"tp":3,"fr":[4,5,6]} dt=4.0 end=85/85 | result=0, msg=TP response ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ
+si#9 fr#8 kind=0 12348005 Notification (TP) ses=2 len=36
+si#10 fr#9 kind=0 12348005 Notification (TP) ses=2 len=32
+si#11 fr#11 kind=0 12348001 Notification ses=10 len=20 (copy) via={"tcp":2,"fr":[9,10]} end=20/20 | VehicleSpeed.speed=10, VehicleSpeed.gear=R, VehicleSpeed.valid=1
+si#12 fr#11 kind=0 12348001 Notification ses=11 len=20 (copy) end=20/20 | VehicleSpeed.speed=20, VehicleSpeed.gear=N, VehicleSpeed.valid=1
+si#13 fr#12 kind=0 12348001 Notification ses=12 len=20 (copy) via={"tcp":2,"fr":[10,11]} end=20/20 | VehicleSpeed.speed=30, VehicleSpeed.gear=D, VehicleSpeed.valid=1
+si#14 fr#16 kind=0 12348001 Notification ses=21 len=20 end=20/20 | VehicleSpeed.speed=100, VehicleSpeed.gear=P, VehicleSpeed.valid=1
+si#15 fr#19 kind=0 12348005 Notification ses=3 len=1220 (copy) via={"ip":3,"fr":[16,17,18]} end=1220/1220 | 64 signals: Trace[0]=7, Trace[1]=8, Trace[2]=9 … Trace[63]=70
+si#16 fr#21 kind=0 12348005 Notification ses=4 len=320 (copy) via={"ip":2,"fr":[19,20]} end=320/320 | 64 signals: Trace[0]=9, Trace[1]=10, Trace[2]=11 … Trace[63]=72
+frames:
+1 | 1.000000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 78 | 1234.8005 Notification (TP) VehicleInfo.Trace
+2 | 1.001000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 74 | 1234.8005 Notification (TP) VehicleInfo.Trace
+3 | 1.002000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 78 | 1234.8005 Notification (TP) VehicleInfo.Trace | 1234.8005 Notification VehicleInfo.Trace [SOME/IP-TP 3 セグメントを組み立て]
+4 | 1.003000 | 1 | Rx | 192.168.0.20:30502 | 192.168.0.10:30501 | SOME/IP | 60 | 1234.0001 Request VehicleInfo.SetMode
+5 | 1.005000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 94 | 1234.0001 Response (TP) VehicleInfo.SetMode
+6 | 1.006000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 94 | 1234.0001 Response (TP) VehicleInfo.SetMode
+7 | 1.007000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 67 | 1234.0001 Response (TP) VehicleInfo.SetMode | 1234.0001 Response VehicleInfo.SetMode [SOME/IP-TP 3 セグメントを組み立て]
+8 | 1.008000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 78 | 1234.8005 Notification (TP) VehicleInfo.Trace
+9 | 1.009000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 74 | 1234.8005 Notification (TP) VehicleInfo.Trace
+10 | 1.010000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 64 | SOME/IP（TCP）: 続きのセグメント（#11 で完結）
+11 | 1.011000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 89 | 1234.8001 Notification VehicleInfo.VehicleSpeed [TCP 2 セグメントをつなげたもの] | 1234.8001 Notification VehicleInfo.VehicleSpeed
+12 | 1.012000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 69 | 1234.8001 Notification VehicleInfo.VehicleSpeed [TCP 2 セグメントをつなげたもの]
+13 | 1.013000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 69 | TCP の再送（重複したデータ） Seq=1045 Len=15
+14 | 1.014000 | 1 | Rx | 192.168.0.20:30602 | 192.168.0.10:30601 | TCP | 60 | 30602 → 30601 [ACK] Seq=1 Ack=1 Len=0
+15 | 1.015000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 66 | SOME/IP（TCP）: 続きのセグメント
+16 | 1.016000 | 1 | Tx | 192.168.0.10:30601 | 192.168.0.20:30602 | SOME/IP | 74 | 1234.8001 Notification VehicleInfo.VehicleSpeed
+17 | 1.017000 | 1 | Tx | 192.168.0.10 | 192.168.0.20 | SOME/IP | 62 | IP フラグメント (オフセット 1200)（#19 で完結）
+18 | 1.018000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 634 | IP フラグメント (オフセット 0)（#19 で完結）
+19 | 1.019000 | 1 | Tx | 192.168.0.10 | 192.168.0.20 | SOME/IP | 634 | 1234.8005 Notification VehicleInfo.Trace [IP フラグメント 3 個を組み立て]
+20 | 1.020000 | 1 | Tx | [fd00::a0a]:30501 | [fd00::1414]:30502 | SOME/IP | 262 | IP フラグメント (オフセット 0)（#21 で完結）
+21 | 1.021000 | 1 | Tx | fd00::a0a | fd00::1414 | SOME/IP | 190 | 1234.8005 Notification VehicleInfo.Trace [IP フラグメント 2 個を組み立て]
+22 | 1.022000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | IPv4 | 634 | IP フラグメント (オフセット 0)・そろわず
+SOME/IP: 17 / 17 件
+1.000000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification (TP) | 0000.0001 | 36 |  | 
+1.001000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification (TP) | 0000.0001 | 32 |  | 
+1.002000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification (TP) | 0000.0001 | 36 |  | 
+1.002000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification | 0000.0001 | 60 |  | Trace[0]=0, Trace[1]=1, Trace[2]=2, Trace[3]=3, Trace[4]=4, Trace[5]=5 …
+1.003000 | 1 | Rx | 1234.0001 | VehicleInfo.SetMode | Request | 0010.0007 | 17 |  | mode=3
+1.005000 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response (TP) | 0010.0007 | 52 |  | 
+1.006000 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response (TP) | 0010.0007 | 52 |  | 
+1.007000 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response (TP) | 0010.0007 | 25 |  | 
+1.007000 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response | 0010.0007 | 85 | 4.00 | result=0, msg="TP response ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ"
+1.008000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification (TP) | 0000.0002 | 36 |  | 
+1.009000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification (TP) | 0000.0002 | 32 |  | 
+1.011000 | 1 | Tx | 1234.8001 | VehicleInfo.VehicleSpeed | Notification | 0000.000A | 20 |  | speed=10 km/h, gear=1 (R), valid=1
+1.011000 | 1 | Tx | 1234.8001 | VehicleInfo.VehicleSpeed | Notification | 0000.000B | 20 |  | speed=20 km/h, gear=2 (N), valid=1
+1.012000 | 1 | Tx | 1234.8001 | VehicleInfo.VehicleSpeed | Notification | 0000.000C | 20 |  | speed=30 km/h, gear=3 (D), valid=1
+1.016000 | 1 | Tx | 1234.8001 | VehicleInfo.VehicleSpeed | Notification | 0000.0015 | 20 |  | speed=100 km/h, gear=0 (P), valid=1
+1.019000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification | 0000.0003 | 1220 |  | Trace[0]=7, Trace[1]=8, Trace[2]=9, Trace[3]=10, Trace[4]=11, Trace[5]=12 …
+1.021000 | 1 | Tx | 1234.8005 | VehicleInfo.Trace | Notification | 0000.0004 | 320 |  | Trace[0]=9, Trace[1]=10, Trace[2]=11, Trace[3]=12, Trace[4]=13, Trace[5]=14 …
+detail si: SOME/IP 1234.0001 VehicleInfo.SetMode
+Service 0x1234 · Method 0x0001 · Length 77 · Client 0x0010 · Session 0x0007 · Proto v1 · Iface v1 · Response · E_OK · 応答 4.00 ms
+SOME/IP-TP 3 セグメントを組み立て: #5, #6, #7
+信号	物理値	raw	
+result	0	0	グラフ
+msg	"TP response ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUVWXYZ"		
+組み立てたメッセージ (85 B)
+0000  12 34 00 01 00 00 00 4D  .4.....M
+0008  00 10 00 07 01 01 80 00  ........
+0010  00 00 00 00 4
+detail seg: SOME/IP 1234.8005 VehicleInfo.Trace
+Service 0x1234 · Event 0x8005 · Length 28 · Client 0x0000 · Session 0x0001 · Proto v1 · Iface v1 · Notification (TP) · E_OK
+
+TP セグメント: オフセット 0 B・16 B・続きあり（#3 で完結）。信号は組み立てたメッセージで表示します。
+report 3:
+3. 分類できなかった UDP / TCP
+
+ログ 組み立てられなかった IP フラグメント 1 件。同じデータグラムのフラグメントが欠けています（取りこぼしか、記録の始め・終わり）。
+
+ログ 組み立てられなかった SOME/IP-TP のセグメント 2 件。同じメッセージのセグメントが欠けています（取りこぼしか、記録の始め・終わり）。
+
+ログ 完結しなかった TCP の SOME/IP のセグメント 1 件。後ろのセグメントが欠けているか、記録が途中で終わっています。
+
+
+page errors: none
