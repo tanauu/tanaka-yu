@@ -61,6 +61,9 @@ main{flex:1;min-height:0;position:relative}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;background:var(--pn);border-bottom:1px solid var(--ln);font-size:13px}
 .bar label{display:flex;gap:6px;align-items:center;color:var(--mu)}
 .bar .sp{flex:1}
+.busw{padding:10px 12px 12px;border-bottom:1px solid var(--ln);background:var(--pn);font-size:13px}.busw:empty{display:none}
+.blh{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.blh label{display:flex;gap:6px;align-items:center;color:var(--mu)}
+#busload table.st{width:auto!important;margin:0}.busw td,.busw th{padding:4px 10px;white-space:nowrap}
 .cbad{color:#e5482d!important}
 .hint{color:var(--mu);font-size:12px}
 .split{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px}
@@ -127,6 +130,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 </style>
 <section class="tab" id="t-stats">
   <div class="bar"><span class="hint">行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。</span></div>
+  <div id="busload" class="busw"></div>
   <div class="wrap" id="stats"></div>
 </section>
 
@@ -328,6 +332,7 @@ class MsgStore{
     if(len){for(let k=0;k<len;k++)this.data[this.dpos+k]=src[so+k];this.dpos+=len;}
     this.chans.add(ch);
   }
+  brNote(ch,bits,ns){if(!(bits>0&&ns>0))return;const m=this._br||(this._br=new Map());let a=m.get(ch);if(!a)m.set(ch,a=[]);if(a.length<64)a.push(bits/ns*1e9);} // ログにあるフレームの長さとビット数（ビットレートの推定用）
   bytes(i){return this.data.subarray(this.off[i],this.off[i]+this.len[i]);}
   key(i){return this.ch[i]*4294967296+((this.fl[i]&F_EXT)?(this.id[i]|0x80000000)>>>0:this.id[i]);}
   finish(){ // prev same-key index
@@ -336,8 +341,31 @@ class MsgStore{
     this.prev=p;
     const E=this.eth,a=[],b=[];if(this.n){a.push(this.t[0]);b.push(this.t[this.n-1]);}if(E&&E.n){a.push(E.t[0]);b.push(E.t[E.n-1]);}
     this.t0=a.length?Math.min(...a):0;this.t1=b.length?Math.max(...b):0;this.nAll=this.n+(E?E.n:0); // CAN と Ethernet を合わせた時間の範囲
+    if(this._br){const br={},STD=[10e3,20e3,33.333e3,50e3,62.5e3,83.333e3,100e3,125e3,250e3,500e3,800e3,1e6];
+      for(const [ch,a] of this._br){a.sort((x,y)=>x-y);const m=a[a.length>>1],s=STD.find(r=>Math.abs(m/r-1)<0.06);br[ch]=s||Math.round(m/1000)*1000;}
+      this.meta.bitrate=br;delete this._br;} // Ch ごとの推定ビットレート
   }
 }
+// CAN / CAN FD のフレームのビット数（バス負荷の計算用）。返り値 [公称ビットレートで送るビット数, データ位相（FD の BRS あり）のビット数]
+// クラシック CAN は CRC15 まで計算して、スタッフビットを正確に数える。CAN FD は可変スタッフを数え、固定スタッフビットと CRC17/21 を足す
+const _cb=new Uint8Array(700);
+function canBits(id,fl,dlc,d){
+  if(fl&F_ERR)return[20,0]; // エラーフレーム（エラーフラグ＋デリミタ＋フレーム間）のおおよそ
+  const b=_cb,ext=fl&F_EXT,rtr=fl&F_RTR,fd=fl&F_FD;let n=0;
+  const put=(v,k)=>{for(let j=k-1;j>=0;j--)b[n++]=(v/2**j|0)&1;};
+  put(0,1);
+  if(ext){put(id>>>18,11);put(3,2);put(id&0x3FFFF,18);}else put(id,11); // 拡張は SRR=1・IDE=1
+  let arb;
+  if(fd){put(0,ext?1:2);put(1,1);put(0,1);put(fl&F_BRS?1:0,1);arb=n;put(fl&F_ESI?1:0,1);}
+  else{if(ext){put(rtr?1:0,1);put(0,2);}else{put(rtr?1:0,1);put(0,2);}arb=n;}
+  put(dlc&15,4);
+  const nb=rtr?0:d.length;for(let k=0;k<nb;k++)put(d[k],8);
+  if(!fd){let c=0;for(let k=0;k<n;k++){const x=b[k]^(c>>14&1);c=(c<<1)&0x7FFF;if(x)c^=0x4599;}put(c,15);}
+  let st=0,run=0,last=-1,stA=0;
+  for(let k=0;k<n;k++){if(b[k]===last){if(++run===5){st++;if(k<arb)stA++;last^=1;run=1;}}else{last=b[k];run=1;}}
+  if(!fd)return[n+st+13,0];
+  const crc=nb>16?21:17,dataBits=(n-arb)+(st-stA)+4+crc+(crc===21?7:6);
+  return fl&F_BRS?[arb+stA+13,dataBits]:[arb+stA+13+dataBits,0];}
 const keyCh=k=>Math.floor(k/4294967296), keyRaw=k=>k%4294967296;
 const rawExt=r=>r>=0x80000000, rawId=r=>r>=0x80000000?r-0x80000000:r;
 const hex=(v,w)=>v.toString(16).toUpperCase().padStart(w,'0');
@@ -383,6 +411,7 @@ function ascLine(s,st,S){
   const dlc=parseInt(tk[5],16)||0,n=Math.min(dlc,8),b=st.buf; let len=0;
   for(let k=0;k<n;k++){const v=parseInt(tk[6+k],rx);if(isNaN(v))break;b[k]=v&255;len++;}
   S.push(t,ch,id,fl,dlc,b,0,len);
+  const q=s.indexOf('BitCount =');if(q>0){const L=/Length = (\d+)/.exec(s);if(L)S.brNote(ch,parseInt(s.slice(q+10),10),+L[1]);}
 }
 async function parseASC(file,onProg){
   const S=new MsgStore(),st={hex:true,relative:false,lastT:0,buf:new Uint8Array(64)};
@@ -428,7 +457,8 @@ function blfInner(buf,dv,S,stat){ // parse objects in buf, return consumed bytes
       case 1: case 86:{ // CAN_MESSAGE(2)
         const ch=dv.getUint16(p,true),f=buf[p+2],dlc=buf[p+3],raw=dv.getUint32(p+4,true);
         let fl=0; if(f&1)fl|=F_TX; if(f&0x80)fl|=F_RTR; if(raw&0x80000000)fl|=F_EXT;
-        S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,p+8,(fl&F_RTR)?0:Math.min(dlc,8));break;}
+        S.push(t,ch,raw&0x1FFFFFFF,fl,dlc,buf,p+8,(fl&F_RTR)?0:Math.min(dlc,8));
+        if(ot===86)S.brNote(ch,buf[p+20],dv.getUint32(p+16,true));break;} // CAN_MESSAGE2: frameLength(ns)・bitCount
       case 100:{ // CAN_FD_MESSAGE
         const ch=dv.getUint16(p,true),f=buf[p+2],dlc=buf[p+3],raw=dv.getUint32(p+4,true),fdf=buf[p+13],vb=buf[p+14];
         let fl=0; if(f&1)fl|=F_TX; if(f&0x80)fl|=F_RTR; if(raw&0x80000000)fl|=F_EXT;
@@ -944,7 +974,7 @@ function parseARXML(text){
 async function readText(f){const b=new Uint8Array(await f.arrayBuffer());
   try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(e){return new TextDecoder('shift_jis').decode(b);}}
 
-if(typeof module!=='undefined'&&module.exports)module.exports={MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx,EthStore,ethParse,ethAnalyze,ethSignals,someipHdr,someipSplit,sdSummary,doipDecode,EP,mtName,ipS,ipD,macS};
+if(typeof module!=='undefined'&&module.exports)module.exports={canBits,MsgStore,idRange,inRange,parseASC,parseBLF,parseDBC,parseARXML,decodeMsg,sigValue,diagDecode,parseIdList,uds,F_EXT,F_TX,F_FD,F_ERR,F_RTR,fmtId,hx,EthStore,ethParse,ethAnalyze,ethSignals,someipHdr,someipSplit,sdSummary,doipDecode,EP,mtName,ipS,ipD,macS};
 
 </script>
 <script>
@@ -1083,7 +1113,7 @@ function buildStats(){
     if(s.n){const dt=S.t[i]-s.t1;if(dt<s.mn)s.mn=dt;if(dt>s.mx)s.mx=dt;}
     s.n++;s.t1=S.t[i];s.last=i;s.dl.add(S.len[i]);if(S.fl[i]&F_TX)s.tx++;if(S.fl[i]&F_FD)s.fd++;}
   STATS=[...M.values()].map(s=>({...s,avg:s.n>1?(s.t1-s.t0)/(s.n-1):NaN,name:nm(s.key)}));
-  $('#nStats').textContent=STATS.length;renderStats();
+  $('#nStats').textContent=STATS.length;renderStats();renderBus();
 }
 function renderStats(){
   const col=[['ch','Ch'],['key','ID'],['name',$t('名前','Name')],['n',$t('件数','Count')],['dl',$t('長さ','Length')],['avg',$t('平均周期ms','Avg period ms')],['mn',$t('最小ms','Min ms')],['mx',$t('最大ms','Max ms')],['jit',$t('ジッタ','Jitter')],['dir',$t('方向','Dir')],['data',$t('最終データ','Last data')]];
@@ -1095,6 +1125,40 @@ function renderStats(){
   $('#stats tbody').onclick=e=>{const tr=e.target.closest('tr');if(!tr)return;const s=STATS.find(x=>x.key===+tr.dataset.k);$('#fId').value=fmtId(s.id,s.ext);$('#fCh').value=s.ch;applyFilter();showTab('trace');};
 }
 
+/* ---------- バス負荷（Ch ごと）。フレームごとのビット数（スタッフビット込み）とビットレートから、窓ごとの占有率を出す ---------- */
+const BRT=new Map(); // ch → {n: 公称 bit/s, d: データ位相 bit/s, src: 'log'|'def'|'user'}
+let BUSW=0.1,BITS=null; // 窓の幅（秒）。BITS: フレームごとのビット数のキャッシュ
+function busBits(){if(BITS&&BITS.S===S)return BITS;const n=new Uint16Array(S.n),d=new Uint16Array(S.n);
+  for(let i=0;i<S.n;i++){const r=canBits(S.id[i],S.fl[i],S.dlc[i],S.bytes(i));n[i]=r[0];d[i]=r[1];}return BITS={S,n,d};}
+function busRates(){if(!S)return;const est=S.meta.bitrate||{};
+  for(const ch of S.chans){const o=BRT.get(ch);if(o&&o.src==='user')continue;BRT.set(ch,est[ch]?{n:est[ch],d:(o&&o.d)||2e6,src:'log'}:{n:(o&&o.n)||500e3,d:(o&&o.d)||2e6,src:'def'});}}
+function busSeries(ch,W=BUSW){const B=busBits(),R=BRT.get(ch)||{n:500e3,d:2e6},t0=S.t0,nb=Math.max(1,Math.ceil((S.t1-t0)/W+1e-9)),busy=new Float64Array(nb);
+  let tot=0,cnt=0,fd=0;
+  for(let i=0;i<S.n;i++){if(S.ch[i]!==ch)continue;const x=B.n[i]/R.n+B.d[i]/R.d,k=Math.min(nb-1,Math.floor((S.t[i]-t0)/W));busy[k]+=x;tot+=x;cnt++;if(S.fl[i]&F_FD)fd++;}
+  const t=new Array(nb),v=new Array(nb),r=new Array(nb);let mx=-1,tm=0;
+  for(let k=0;k<nb;k++){t[k]=t0+(k+0.5)*W;v[k]=Math.min(100,busy[k]/W*100);r[k]=v[k];if(v[k]>mx){mx=v[k];tm=t0+k*W;}}
+  const dur=Math.max(S.t1-t0,W);return{t,v,r,avg:tot/dur*100,max:mx,tmax:tm,cnt,fd,fps:cnt/dur};}
+const busSig=ch=>({name:`BusLoad_Ch${ch}`,unit:'%',len:16,vt:0,vals:null,factor:1,offset:0});
+const fmtBr=v=>v>=1e6?+(v/1e6).toFixed(3)+' Mbit/s':+(v/1e3).toFixed(3)+' kbit/s';
+function addBusSeries(ch){const s=busSeries(ch),sig=busSig(ch);
+  G.ser.push({key:'b:'+ch,sig,label:$t(`Ch${ch} バス負荷`,`Ch${ch} bus load`),unit:'%',t:Float64Array.from(s.t),v:Float64Array.from(s.v),col:COL[G.ser.length%COL.length],dig:false,hid:false});
+  if(G.ser.length===1)fitAll();renderGList();drawG();}
+function busRefresh(){for(const s of G.ser)if(String(s.key).startsWith('b:')){const b=busSeries(+s.key.slice(2));s.t=Float64Array.from(b.t);s.v=Float64Array.from(b.v);}G.ovc=null;drawG();}
+function renderBus(){const el=$('#busload');if(!S||!S.n){el.innerHTML='';return;}busRates();
+  const NR=[33.333e3,50e3,83.333e3,100e3,125e3,250e3,500e3,800e3,1e6],DR=[1e6,2e6,4e6,5e6,8e6,10e6];
+  const opt=(L,v)=>{const a=L.includes(v)?L:[...L,v].sort((x,y)=>x-y);return a.map(r=>`<option value="${r}"${r===v?' selected':''}>${fmtBr(r)}</option>`).join('');};
+  const rows=[...S.chans].sort((a,b)=>a-b).map(ch=>{const R=BRT.get(ch),s=busSeries(ch);
+    return`<tr><td>${ch}</td><td><select data-br="${ch}">${opt(NR,R.n)}</select> <span class="dim">${R.src==='log'?$t('ログから推定','from log'):R.src==='def'?$t('既定','default'):''}</span></td>
+      <td>${s.fd?`<select data-dr="${ch}">${opt(DR,R.d)}</select>`:'<span class="dim">—</span>'}</td><td class="r">${s.cnt.toLocaleString()}</td><td class="r">${s.fps.toFixed(1)}</td>
+      <td class="r"><b>${s.avg.toFixed(2)} %</b></td><td class="r">${s.max.toFixed(2)} %</td><td class="r mono"><a href="#" data-bt="${s.tmax}">${s.tmax.toFixed(3)} s</a></td><td><button class="sm" data-bg="${ch}">${$t('グラフ','Graph')}</button></td></tr>`;}).join('');
+  el.innerHTML=`<div class="blh"><b>${$t('バス負荷','Bus load')}</b><label>${$t('窓','Window')} <select id="busW">${[[0.01,'10 ms'],[0.1,'100 ms'],[1,'1 s']].map(([w,l])=>`<option value="${w}"${w===BUSW?' selected':''}>${l}</option>`).join('')}</select></label>
+    <span class="hint">${$t('フレームのビット数（スタッフビットを含む）÷ ビットレートで、窓ごとにバスが使われていた割合を出します。CAN FD はデータ位相（BRS あり）をデータのビットレートで数えます。','Bits per frame (including stuff bits) ÷ bit rate gives the share of each window in which the bus was busy. For CAN FD, the data phase (with BRS) uses the data bit rate.')}</span></div>
+    <table class="st"><thead><tr><th>Ch</th><th>${$t('ビットレート','Bit rate')}</th><th>${$t('データ (FD)','Data (FD)')}</th><th>${$t('フレーム数','Frames')}</th><th>${$t('フレーム/s','Frames/s')}</th><th>${$t('平均','Mean')}</th><th>${$t('最大（窓ごと）','Max (per window)')}</th><th>${$t('最大の時刻','Time of max')}</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  el.querySelectorAll('[data-br],[data-dr]').forEach(x=>x.onchange=()=>{const ch=+(x.dataset.br||x.dataset.dr),R={...BRT.get(ch),src:'user'};if(x.dataset.br)R.n=+x.value;else R.d=+x.value;BRT.set(ch,R);renderBus();busRefresh();});
+  $('#busW').onchange=e=>{BUSW=+e.target.value;renderBus();busRefresh();};
+  el.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{const ch=+b.dataset.bg;if(!G.ser.some(s=>s.key==='b:'+ch))addBusSeries(ch);showTab('graph');});
+  el.querySelectorAll('[data-bt]').forEach(a=>a.onclick=e=>{e.preventDefault();jumpTime(+a.dataset.bt);});}
+
 /* ---------- graph ---------- */
 const COL=['#2a8fd6','#ff7a1a','#1d9a5b','#c2417e','#7a5cd6','#c9a100','#e5482d','#3aa8a0'];
 const G={ser:[],v0:0,v1:1,cur:null,cur2:null,cdrag:null,drag:null,lane:(()=>{try{const v=localStorage.getItem('canla-lane');return v==null?120:+v;}catch(e){return 120;}})()}; // lane: 数値の段の高さ(px)、0 は「収める」
@@ -1103,10 +1167,11 @@ const gVis=()=>G.ser.filter(s=>!s.hid);
 function isDig(sig,v){if(sig.len===1)return true;if(!sig.vals||!sig.vals.size)return false;const u=new Set();for(let i=0;i<v.length;i++){u.add(v[i]);if(u.size>64)return false;}return true;}
 const CA='#ff7a1a',CB='#d6336c';
 function fillGraphSel(){GIDX=null;
-  const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('')+ethGraphOpts();fillSig();
+  const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('')+ethGraphOpts()+busGraphOpts();fillSig();
 }
 const sigLbl=s=>(s.pdu?s.pdu+' › ':'')+s.name; // Container PDU の信号は PDU 名を前に付ける
-function fillSig(){const ev=$('#gMsg').value;if(ev.startsWith('e:')){$('#gSig').innerHTML=ethSigNames(+ev.slice(2)).map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join('');togC();return;}
+function fillSig(){const ev=$('#gMsg').value;if(ev.startsWith('b:')){$('#gSig').innerHTML=`<option value="0">${$t('負荷率','Load')} [%]</option>`;togC();return;}
+  if(ev.startsWith('e:')){$('#gSig').innerHTML=ethSigNames(+ev.slice(2)).map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join('');togC();return;}
   const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(sigLbl(s))}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
 function togC(){$('#gCustom').hidden=$('#gSig').value!=='c';}
 /* 信号の検索: 全メッセージの信号から名前・メッセージ名・ID で探して追加する */
@@ -1116,8 +1181,9 @@ function gIndex(){const L=[];
     D.sigs.forEach((g,j)=>L.push({m:String(s.key),j,sig:sigLbl(g),unit:g.unit||'',ml,mn:D.name||s.name,o:g}));}
   if(EA){const seen=new Map();for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.def&&!x.sd&&!seen.has(x.id))seen.set(x.id,x);}
     for(const x of [...seen.values()].sort((a,b)=>a.id-b.id)){const ml=`Ethernet ${siIdS(x)} ${x.def.name}`;ethSigNames(x.id).forEach((g,j)=>L.push({m:'e:'+x.id,j,sig:g.name,unit:g.unit||'',ml,mn:x.def.name,o:g}));}}
+  if(S&&S.n)for(const ch of [...S.chans].sort((a,b)=>a-b))L.push({m:'b:'+ch,j:0,sig:`BusLoad_Ch${ch}`,unit:'%',ml:`Ch${ch} ${$t('バス負荷','bus load')}`,mn:'Bus',o:busSig(ch)});
   for(const e of L){e.ls=e.sig.toLowerCase();e.hay=(e.sig+' '+e.ml+' '+e.unit).toLowerCase();}return L;}
-const ghDone=e=>G.ser.some(s=>e.m.startsWith('e:')?s.key===e.m&&s.sig&&s.sig.name===e.sig:s.key===+e.m&&s.sig===e.o);
+const ghDone=e=>G.ser.some(s=>e.m.startsWith('b:')?s.key===e.m:e.m.startsWith('e:')?s.key===e.m&&s.sig&&s.sig.name===e.sig:s.key===+e.m&&s.sig===e.o);
 function ghMark(txt,ws){let o=esc(txt);for(const w of ws){if(!w)continue;const re=new RegExp('('+esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');o=o.replace(/(<[^>]*>)|([^<]+)/g,(a,tag,t)=>tag||t.replace(re,'<mark>$1</mark>'));}return o;}
 function gFind(){const q=$('#gFind').value.trim().toLowerCase(),box=$('#gHits');if(!q){box.hidden=true;ghits=[];return;}
   if(!GIDX)GIDX=gIndex();const ws=q.split(/\s+/);
@@ -1166,7 +1232,7 @@ function condFind(name){const q=name.toLowerCase(),idx=GIDX||(GIDX=gIndex()),hit
   return H[0];}
 function condRun(src){const ast=condParse(src),sers=new Map(),atoms=[];
   (function walk(n){if(n.k==='cmp'){const e=condFind(n.name),key=e.m+'|'+e.j;
-      if(!sers.has(key)){const s=e.m.startsWith('e:')?ethSeries(+e.m.slice(2),e.o.name):sigSeries(+e.m,e.o);sers.set(key,{t:s.t,v:s.v,r:s.r,sig:e.o,p:0,cur:-1});}
+      if(!sers.has(key)){const s=e.m.startsWith('b:')?busSeries(+e.m.slice(2)):e.m.startsWith('e:')?ethSeries(+e.m.slice(2),e.o.name):sigSeries(+e.m,e.o);sers.set(key,{t:s.t,v:s.v,r:s.r,sig:e.o,p:0,cur:-1});}
       n.s=sers.get(key);
       if(isNaN(n.num)){const vals=n.s.sig.vals,w=n.v.toLowerCase();let raw=null;if(vals)for(const [k,x] of vals)if(String(x).toLowerCase()===w){raw=Number(k);break;}
         if(raw==null)throw new Error($t(`「${n.v}」は ${n.name} の値として読めません`,`"${n.v}" is not a value of ${n.name}`)+(vals&&vals.size?$t(`（使える値: ${[...vals.values()].slice(0,6).join(', ')}）`,` (values: ${[...vals.values()].slice(0,6).join(', ')})`):''));
@@ -1209,7 +1275,9 @@ $('#fCond').addEventListener('keydown',e=>{if(e.key==='Enter'){condUpdate();appl
 $('#fcPrev').onclick=()=>condJumpTrace(-1);$('#fcNext').onclick=()=>condJumpTrace(1);
 $('#gcPrev').onclick=()=>condJumpGraph(-1);$('#gcNext').onclick=()=>condJumpGraph(1);
 $('#gMsg').onchange=fillSig;$('#gSig').onchange=togC;
-$('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const ev=$('#gMsg').value;if(ev.startsWith('e:')){const id=+ev.slice(2),s=ethSigNames(id)[+$('#gSig').value];if(s)addEthSeries(id,s.name);return;}
+$('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const ev=$('#gMsg').value;
+  if(ev.startsWith('b:')){const ch=+ev.slice(2);if(G.ser.some(s=>s.key===ev))toast($t(`Ch${ch} のバス負荷は追加済みです`,`Ch${ch} bus load is already added`));else addBusSeries(ch);return;}
+  if(ev.startsWith('e:')){const id=+ev.slice(2),s=ethSigNames(id)[+$('#gSig').value];if(s)addEthSeries(id,s.name);return;}
   const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
   if(v!=='c'){const s=D.sigs[+v];addSeries(k,s,`${D.name}.${s.pdu?s.pdu+'.':''}${s.name}`);}
   else{const st=+$('#cStart').value,ln=+$('#cLen').value;const lbl=$('#cName').value.trim()||`${fmtId(rawId(k%4294967296),rawExt(k%4294967296))} [${st}|${ln}]`;const um=/\[(.*)\]$/.exec(lbl);
@@ -1542,6 +1610,7 @@ $('#eMode').onclick=e=>{const b=e.target.closest('button');if(b)setXM(b.dataset.
 let xT;$('#xQ').addEventListener('input',()=>{clearTimeout(xT);xT=setTimeout(()=>filtEth(),200);});
 for(const id of ['#xCh','#xProto','#xMt','#xDk'])$(id).onchange=()=>filtEth();
 // グラフ: Ethernet のメッセージ定義（ログに出てくるもの）
+function busGraphOpts(){if(!S||!S.n)return'';return`<optgroup label="${$t('バス負荷','Bus load')}">${[...S.chans].sort((a,b)=>a-b).map(ch=>`<option value="b:${ch}">Ch${ch} ${$t('バス負荷','bus load')}</option>`).join('')}</optgroup>`;}
 function ethGraphOpts(){if(!EA)return'';const seen=new Map();for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.def&&!x.sd&&!seen.has(x.id))seen.set(x.id,x);}
   if(!seen.size)return'';return`<optgroup label="Ethernet">${[...seen.values()].sort((a,b)=>a.id-b.id).map(x=>`<option value="e:${x.id}">${siIdS(x)} ${esc(x.def.name)}</option>`).join('')}</optgroup>`;}
 function ethSigNames(id){let c=EA.sigCache.get(id);if(c)return c;const m=new Map();let n=0; // 長さが変わる配列もあるので、先頭のいくつかのメッセージから信号名を集める
@@ -1730,7 +1799,7 @@ function applyLang(){document.documentElement.lang=LANG;applyStatic();for(const 
   XF.relabel();XS.relabel();XD.relabel();if(EA){runEth();filtEth(true);}showXCount();if(EA&&xvt().sel>=0)xvt().select(xvt().sel,false);else $('#xdet').innerHTML=`<p class="hint">${ethHint()}</p>`;
   for(const id of ['#fCh','#eCh','#xCh']){const o=$(id).options[0];if(o&&o.value==='')o.text=$t('全て','All');}
   const so=$('#gSig').querySelector('option[value="c"]');if(so)so.text=$t('カスタム (ビット指定)…','Custom (bit fields)…');
-  showFCount();showECount();showCond();if(S)renderStats();
+  showFCount();showECount();showCond();if(S){renderStats();renderBus();}
   if(S&&selRow>=0)showDetail(selRow);else $('#detail').innerHTML=`<p class="hint">${detHint()}</p>`;
   if(S&&EV.sel>=0&&eview.length)showDetail(eview[EV.sel],$('#edetail'));else $('#edetail').innerHTML=`<p class="hint">${extHint()}</p>`;
   if(S&&!diagDirty)runDiag(); // 診断の説明文を選んだ言語で作り直す

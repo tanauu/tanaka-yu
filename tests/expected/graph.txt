@@ -48,7 +48,7 @@ after show all: 0 | すべて隠す
 search spe: [">✓VehSpeed [km/h] | Ch1 200 Powertrain"]
 search eng rpm: [">✓EngRpm [rpm] | Ch1 200 Powertrain"]
 search zzz: ["  該当する信号がありません"]
-search a: 14 hits
+search a: 15 hits
 Enter on 3rd hit: 20 → 20 | toast Gear は追加済みです
 Esc hides: true
 page errors: none

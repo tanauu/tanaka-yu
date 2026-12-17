@@ -1,0 +1,13 @@
+canBits classic: 120 frames, all match the reference
+canBits FD 64 B BRS: [32,651] | FD 8 B no BRS: [141,0] | error: [20,0]
+estimated bit rate: {"1":250000,"2":500000}
+100 ms: 1 | 500 kbit/s 既定 | — | 4,800 | 160.1 | 3.75 % | 4.05 % | 22.800 s | グラフ
+1 s: 1 | 500 kbit/s 既定 | — | 4,800 | 160.1 | 3.75 % | 3.80 % | 22.500 s | グラフ
+10 ms: 1 | 500 kbit/s 既定 | — | 4,800 | 160.1 | 3.75 % | 9.64 % | 5.000 s | グラフ
+250 kbit/s: 1 | 250 kbit/s  | — | 4,800 | 160.1 | 7.51 % | 19.28 % | 5.000 s | グラフ
+graph: ⋮⋮ Ch1 バス負荷 線 × | tab graph
+search: BusLoad_Ch1 [%]Ch1 バス負荷
+condition: 成立 8 回 · 計 80.0 ms
+time of max link → trace: trace 5.010000
+EN head: Bus load Window 10 ms 100 ms 1 s Bits per frame (including stuff bits) ÷ bit rate gives the share of each window in which the bus was busy. For CAN FD, the data phase (with BRS) uses the data bit rate.
+page errors: none
