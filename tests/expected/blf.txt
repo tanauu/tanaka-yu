@@ -1,0 +1,10 @@
+cont.blf      {"n":28516,"meta":{"date":"2026-12-12 10:20:30.456","objCount":30000,"format":"BLF","skipped":1484},"t0":0.000715282,"t1":31.62080981,"hash":"58c32422665cab88"} default:OK 64:OK 997:OK 65536:OK
+mixed.blf     {"n":28516,"meta":{"date":"2026-12-12 10:20:30.456","objCount":30000,"format":"BLF","skipped":1484},"t0":0.000715282,"t1":31.62080981,"hash":"58c32422665cab88"} default:OK 64:OK 997:OK 65536:OK
+raw.blf       {"n":7594,"meta":{"date":"2026-12-12 10:20:30.456","objCount":8000,"format":"BLF","skipped":406},"t0":0.001075767,"t1":8.447213236000001,"hash":"bc03a715d7874b04"} default:OK 64:OK 997:OK 65536:OK
+trunc.blf     {"n":18785,"meta":{"date":"2026-12-12 10:20:30.456","objCount":30000,"format":"BLF","skipped":967},"t0":0.000715282,"t1":20.847741977000002,"hash":"7222ccbb32c07a2a"} default:OK 64:OK 997:OK 65536:OK
+rawtrunc.blf  {"n":7593,"meta":{"date":"2026-12-12 10:20:30.456","objCount":8000,"format":"BLF","skipped":406},"t0":0.001075767,"t1":8.446890431,"hash":"b4789d64a83ca6d1"} default:OK 64:OK 997:OK 65536:OK
+notblf.blf    error=BLFシグネチャ(LOGG)がありません default:OK 64:OK 997:OK 65536:OK
+hdronly.blf   {"n":0,"meta":{"date":"2026-12-12 10:20:30.456","objCount":0,"format":"BLF","skipped":0},"t0":0,"t1":0,"hash":"d41d8cd98f00b204"} default:OK 64:OK 997:OK 65536:OK
+same.blf      {"n":20000,"meta":{"date":"2026-12-12 10:00:00.000","objCount":20000,"format":"BLF","skipped":0},"t0":0.0007484670000000001,"t1":4.978440856000001,"hash":"fdb4983e533d4d92"} default:OK 64:OK 997:OK 65536:OK
+same.asc / same.blf: 20000 / 20000 frames, identical
+page errors: none

@@ -1,0 +1,198 @@
+arxml stats: {"frames":0,"dup":0,"container":0,"groups":0,"contained":0,"noHid":0,"eth":{"pdus":3,"svc":6,"unk":0,"groups":0}}
+defs: ["56780001 pdu BodyStatus_PDU","101 pdu Batt_PDU","102 pdu Chg_PDU","12348001 svc VehicleInfo.VehicleSpeed","12348004 svc VehicleInfo.Wheels","12348005 svc VehicleInfo.Trace","12340001 svc VehicleInfo.SetMode","12340002 svc VehicleInfo.Temp.get","12348003 svc VehicleInfo.Temp"]
+BLF without containers = BLF: true | ASC = BLF (except meta): true
+can: 60
+eth: 157
+t0: 0.005
+t1: 9.05
+meta: {"date":"2026-12-16 09:00:00.000","objCount":218,"ethTxrq":1,"format":"BLF","skipped":0}
+pc: {"ARP":2,"ICMP":1,"DoIP":22,"SOME/IP-SD":10,"SOME/IP":99,"PDU":20,"TCP":3}
+si: 149
+sig: {"?ffff8100":10,"?77778001":1,"VehicleInfo.VehicleSpeed":["VehicleSpeed.speed=0, VehicleSpeed.gear=P, VehicleSpeed.valid=0","VehicleSpeed.speed=2.5, VehicleSpeed.gear=P, VehicleSpeed.valid=1","VehicleSpeed.speed=5, VehicleSpeed.gear=P, VehicleSpeed.valid=1"],"BodyStatus_PDU":["DoorFL=Closed, LampOn=0, BodyVolt=12","DoorFL=Ajar, LampOn=0, BodyVolt=12.05","DoorFL=Open, LampOn=0, BodyVolt=12.1"],"Batt_PDU":["BattVolt=12.5, BattCount=0","BattVolt=12.51, BattCount=1","BattVolt=12.52, BattCount=2"],"Chg_PDU":["ChgState=0","ChgState=1","ChgState=2"],"VehicleInfo.Temp":["Temp=-5","Temp=-1.3","Temp=2.4"],"VehicleInfo.Wheels":["Wheels[0]=1000, Wheels[1]=1001, Wheels[2]=1002, Wheels[3]=1003","Wheels[0]=1010, Wheels[1]=1011, Wheels[2]=1012, Wheels[3]=1013","Wheels[0]=1020, Wheels[1]=1021, Wheels[2]=1022, Wheels[3]=1023"],"VehicleInfo.Trace":["Trace[0]=0","Trace[0]=0, Trace[1]=1","Trace[0]=0, Trace[1]=1, Trace[2]=2"],"VehicleInfo.Temp.get":["","Temp=21.5 dt=4.20"],"VehicleInfo.SetMode":["mode=1","result=0, msg=mode 1 ok dt=2.50","mode=2"]}
+doip: ["0.0300 UDP VehicleAnnouncement Ctl 1001> VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 ","0.5300 UDP VehicleAnnouncement Ctl 1001> VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 ","1.0300 UDP VehicleAnnouncement Ctl 1001> VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 ","5.0100 TCP RoutingActivationRequest Ctl e80> activation type 00 ","5.0120 TCP RoutingActivationResponse Ack 1001>e80 10 successful ","5.1000 TCP DiagnosticSessionControl Req e80>1001 Extended ","5.1011 TCP DiagnosticMessageACK Ack 1001>e80 ACK ","5.1214 TCP DiagnosticSessionControl Pos 1001>e80 Extended P2=50ms P2*=5000ms dt=21.4","5.2000 TCP ReadDataByIdentifier Req e80>1001 DID F190 VIN ","5.2010 TCP DiagnosticMessageACK Ack 1001>e80 ACK ","5.2150 TCP ReadDataByIdentifier Pos 1001>e80 DID F190 VIN = \"JTDKN3DU0A0123456\" dt=15.0","5.3000 TCP RoutineControl Req e80>1001 Start RID FF00 ","5.3010 TCP DiagnosticMessageACK Ack 1001>e80 ACK ","5.3010 TCP RoutineControl Neg 1001>e80 NRC 78 responsePending dt=1.0","5.6500 TCP RoutineControl Pos 1001>e80 Start RID FF00 00 dt=350.0","5.8000 TCP TesterPresent Req e80>1001 ZeroSubFunction [SPRMIB] ","5.8008 TCP DiagnosticMessageACK Ack 1001>e80 ACK ","6.0000 TCP WriteDataByIdentifier Req e80>1001 DID F190 VIN 00 ","6.0011 TCP DiagnosticMessageACK Ack 1001>e80 ACK ","6.0109 TCP WriteDataByIdentifier Neg 1001>e80 NRC 13 incorrectMessageLengthOrInvalidFormat dt=10.9","6.2000 TCP DiagnosticSessionControl Req e80>2002 Default ","6.2009 TCP DiagnosticMessageNACK Nack 1001>e80 NACK 03 unknown target address "]
+db: DB 1 件追加
+log: 60 件を N 秒で読込（Ethernet 157 件） / Ethernet の送信要求 1 件は除外
+frames: 157 / 157 件
+1 | 0.010000 | 1 | Tx | 192.168.0.100 | 192.168.0.20 | ARP | 60 | 192.168.0.20 はどこ？ 192.168.0.100 より
+2 | 0.010200 | 1 | Rx | 192.168.0.20 | 192.168.0.100 | ARP | 60 | 192.168.0.20 is at 02:00:00:00:00:14
+3 | 0.020000 | 1 | Tx | 192.168.0.100 | 192.168.0.20 | ICMP | 60 | ICMP Echo request
+4 | 0.030000 | 1 | Rx | 192.168.0.20:13400 | 255.255.255.255:13400 | DoIP | 82 | VehicleAnnouncement VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14
+5 | 0.050000 | 1 | Tx | 192.168.0.10:30490 | 224.244.224.245:30490 | SOME/IP-SD | 98 | SD OfferService 0x1234.0x0001 v1 TTL 3
+6 | 0.070000 | 1 | Rx | 192.168.0.20:30700 | 192.168.0.10:30700 | SOME/IP | 61 | 7777.8001 Notification
+7 | 0.100000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP | 62 | 1234.8001 Notification VehicleInfo.VehicleSpeed
+8 | 0.200000 | 1 | Tx | 192.168.0.10:30501 | 192.168.0.20:30502 | SOME/IP VLAN 10 | 66 | 1234.8001 Notification VehicleInfo.VehicleSpeed
+F190:
+140 | 5.200000 | 1 | Tx | 192.168.0.100:50000 | 192.168.0.20:13400 | DoIP | 69 | ReadDataByIdentifier DID F190 VIN
+142 | 5.215000 | 1 | Rx | 192.168.0.20:13400 | 192.168.0.100:50000 | DoIP | 76 | ReadDataByIdentifier DID F190 VIN = "JTDKN3DU0A0123456"
+149 | 6.000000 | 1 | Tx | 192.168.0.100:50000 | 192.168.0.20:13400 | DoIP | 70 | WriteDataByIdentifier DID F190 VIN 00
+detail: DoIP #142
+t=5.215000 s · Ch1 · Rx · 76 B
+Ethernet	02:00:00:00:00:14 → 02:00:00:00:00:64 · EtherType 0x0800
+IPv4	192.168.0.20 → 192.168.0.100 · proto 6 · TTL 64 · 62 B · ID 0x0090
+TCP	13400 → 50000 · [ACK,PSH] · Seq 5076 · Ack 1045 · Win 64240 · Len 22
+DoIP ReadDataByIdentifier Pos
+TCP 192.168.0.20:13400 → 192.168.0.100:50000 · v2 · 種別 0x8001 · 24 B · SA 0x1001 → TA 0x0E80 · 応答 15.0 ms
+
+DID F190 VIN = "JTDKN3DU0A0123456"
+
+62 F1 90 4A 54 44 4B 4E 33 44 55 30 41 30 31 32 33 34 35 36
+16進ダンプ 太字はペイロード
+0000  02 00 00 00 00 64 02 00  .....d..
+0008  00 00 00 14 08 00 45 00  ......E.
+0010  00 3E 00 90 4
+UDP: 132 / 157 件
+SOME/IP: 149 / 149 件
+SetMode:
+3.000000 | 1 | Rx | 1234.0001 | VehicleInfo.SetMode | Request | 0022.000A | 17 |  | mode=1
+3.002500 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response | 0022.000A | 33 | 2.50 | result=0, msg="mode 1 ok"
+4.000000 | 1 | Rx | 1234.0001 | VehicleInfo.SetMode | Request | 0022.000B | 17 |  | mode=2
+4.003500 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Response | 0022.000B | 33 | 3.50 | result=0, msg="mode 2 ok"
+5.000000 | 1 | Rx | 1234.0001 | VehicleInfo.SetMode | Request | 0022.000C | 17 |  | mode=9
+5.003100 | 1 | Tx | 1234.0001 | VehicleInfo.SetMode | Error · E_NOT_OK | 0022.000C | 16 | 3.10 | 
+si detail: SOME/IP #8
+t=0.200000 s · Ch1 · Tx · 66 B
+Ethernet	02:00:00:00:00:0a → 02:00:00:00:00:14 · EtherType 0x0800 · VLAN 10 (PCP 0)
+IPv4	192.168.0.10 → 192.168.0.20 · proto 17 · TTL 64 · 48 B · ID 0x000C
+UDP	30501 → 30502 · Len 28
+SOME/IP 1234.8001 VehicleInfo.VehicleSpeed
+Service 0x1234 · Event 0x8001 · Length 12 · Client 0x0000 · Session 0x0002 · Proto v1 · Iface v1 · Notification · E_OK
+信号	物理値	raw	
+VehicleSpeed.speed	2.5 km/h	250	グラフ
+VehicleSpeed.gear	0 (P)	0	グラフ
+VehicleSpeed.valid	1	1	グラフ
+16進ダンプ 太
+PDU: 40 / 149 件
+DoIP: 22 / 22 件 (否定応答 2)
+0.030000 | 1 | Rx | 1001 → — | Ctl | VehicleAnnouncement | VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 | 32 | 
+0.530000 | 1 | Rx | 1001 → — | Ctl | VehicleAnnouncement | VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 | 32 | 
+1.030000 | 1 | Rx | 1001 → — | Ctl | VehicleAnnouncement | VIN JTDKN3DU0A0123456 · LA 1001 · EID 02 00 00 00 00 14 | 32 | 
+5.010000 | 1 | Tx | 0E80 → — | Ctl | RoutingActivationRequest | activation type 00 | 7 | 
+5.012000 | 1 | Rx | 1001 → 0E80 | Ack | RoutingActivationResponse | 10 successful | 9 | 
+5.100000 | 1 | Tx | 0E80 → 1001 | Req | 10 DiagnosticSessionControl | Extended | 6 | 
+5.101100 | 1 | Rx | 1001 → 0E80 | Ack | DiagnosticMessageACK | ACK | 7 | 
+5.121400 | 1 | Rx | 1001 → 0E80 | Pos | 10 DiagnosticSessionControl | Extended P2=50ms P2*=5000ms | 10 | 21.4
+5.200000 | 1 | Tx | 0E80 → 1001 | Req | 22 ReadDataByIdentifier | DID F190 VIN | 7 | 
+5.201000 | 1 | Rx | 1001 → 0E80 | Ack | DiagnosticMessageACK | ACK | 7 | 
+5.215000 | 1 | Rx | 1001 → 0E80 | Pos | 22 ReadDataByIdentifier | DID F190 VIN = "JTDKN3DU0A0123456" | 24 | 15.0
+5.300000 | 1 | Tx | 0E80 → 1001 | Req | 31 RoutineControl | Start RID FF00 | 8 | 
+5.301000 | 1 | Rx | 1001 → 0E80 | Ack | DiagnosticMessageACK | ACK | 7 | 
+5.301000 | 1 | Rx | 1001 → 0E80 | Neg | 31 RoutineControl | NRC 78 responsePending | 7 | 1.0
+5.650000 | 1 | Rx | 1001 → 0E80 | Pos | 31 RoutineControl | Start RID FF00 00 | 9 | 350.0
+5.800000 | 1 | Tx | 0E80 → 1001 | Req | 3E TesterPresent | ZeroSubFunction [SPRMIB] | 6 | 
+5.800800 | 1 | Rx | 1001 → 0E80 | Ack | DiagnosticMessageACK | ACK | 7 | 
+6.000000 | 1 | Tx | 0E80 → 1001 | Req | 2E WriteDataByIdentifier | DID F190 VIN 00 | 8 | 
+6.001100 | 1 | Rx | 1001 → 0E80 | Ack | DiagnosticMessageACK | ACK | 7 | 
+6.010900 | 1 | Rx | 1001 → 0E80 | Neg | 2E WriteDataByIdentifier | NRC 13 incorrectMessageLengthOrInvalidFormat | 7 | 10.9
+6.200000 | 1 | Tx | 0E80 → 2002 | Req | 10 DiagnosticSessionControl | Default | 6 | 
+6.200900 | 1 | Rx | 1001 → 0E80 | Nack | DiagnosticMessageNACK | NACK 03 unknown target address | 7 | 
+graph eth options: ["e:257=PDU 0x00000101 Batt_PDU","e:258=PDU 0x00000102 Chg_PDU","e:305397761=1234.0001 VehicleInfo.SetMode","e:305397762=1234.0002 VehicleInfo.Temp.get","e:305430529=1234.8001 VehicleInfo.VehicleSpeed","e:305430531=1234.8003 VehicleInfo.Temp","e:305430532=1234.8004 VehicleInfo.Wheels","e:305430533=1234.8005 VehicleInfo.Trace","e:1450704897=5678.0001 BodyStatus_PDU"]
+gList: ⋮⋮ BodyStatus_PDU.DoorFL 帯 × ⋮⋮ VehicleInfo.VehicleSpeed.speed 線 × ⋮⋮ Batt_PDU.BattVolt 線 × ⋮⋮ VehicleInfo.Temp.get.Temp 線 ×
+--- report: eth.blf
+未解読の内訳
+
+読めなかったものを理由ごとに数えました。札は原因がどこにあるかの目安です。
+
+1. ログの読み込み
+
+問題なし（Ethernet 157 件）
+
+2. Ethernet の定義（ARXML）
+
+サービス定義 6 件、ヘッダーID付きの PDU 3 件
+
+3. 分類できなかった UDP / TCP
+
+なし
+
+4. 定義のない SOME/IP・PDU
+ID	件数	理由	
+7777.8001	1	ARXML サービス 0x7777 が ARXML にありません。	表示
+5. 定義はあるが長さが合わない
+
+なし
+ show s|7777.8001 → 1 / 149 件
+--- report: no ARXML
+未解読の内訳
+
+読めなかったものを理由ごとに数えました。札は原因がどこにあるかの目安です。
+
+1. ログの読み込み
+
+問題なし（Ethernet 157 件）
+
+2. Ethernet の定義（ARXML）
+
+ARXML Ethernet の定義がありません。SOME/IP のサービス定義かヘッダーID付きの PDU を含む ARXML を「DB管理」で追加してください。CAN の定義だけの ARXML では SOME/IP は読めません。
+
+3. 分類できなかった UDP / TCP
+ポート	件数	理由	
+UDP 42000↔42000	20	ARXML SoAd PDU の形（ID 0x00000101）。この ID が ARXML にありません。	表示
+4. 定義のない SOME/IP・PDU
+ID	件数	理由	
+1234.8001	50	ARXML サービス 0x1234 が ARXML にありません。	表示
+5678.0001	20	ARXML サービス 0x5678 が ARXML にありません。	表示
+1234.8003	10	ARXML サービス 0x1234 が ARXML にありません。	表示
+1234.0001	6	ARXML サービス 0x1234 が ARXML にありません。	表示
+1234.8004	5	ARXML サービス 0x1234 が ARXML にありません。	表示
+1234.8005	5	ARXML サービス 0x1234 が ARXML にありません。	表示
+1234.0002	2	ARXML サービス 0x1234 が ARXML にありません。	表示
+7777.8001	1	ARXML サービス 0x7777 が ARXML にありません。	表示
+5. 定義はあるが長さが合わない
+
+なし
+ show f|42000 → 20 / 157 件
+ show s|1234.8001 → 50 / 109 件
+ show s|5678.0001 → 20 / 109 件
+ show s|1234.8003 → 10 / 109 件
+ show s|1234.0001 → 6 / 109 件
+ show s|1234.8004 → 5 / 109 件
+ show s|1234.8005 → 5 / 109 件
+ show s|1234.0002 → 2 / 109 件
+ show s|7777.8001 → 1 / 109 件
+--- report: decode_report.asc
+未解読の内訳
+
+読めなかったものを理由ごとに数えました。札は原因がどこにあるかの目安です。
+
+1. ログの読み込み
+ログ 読めない ETH 行 1 件。ASC の書式が想定と違います。その行の例があれば読めるように直せます。
+2. Ethernet の定義（ARXML）
+
+サービス定義 6 件、ヘッダーID付きの PDU 3 件
+
+3. 分類できなかった UDP / TCP
+ポート	件数	理由	
+UDP 42000↔42000	3	ARXML SoAd PDU の形（ID 0x00000999）。この ID が ARXML にありません。	表示
+UDP 30509↔30510
+ID 1234.8001	3	ツール未対応 SOME/IP の形ですが、データが長さフィールドより短い。SOME/IP-TP の分割か IP フラグメントの可能性があります（未対応）。	表示
+TCP 3496↔50000	3	ツール未対応 DoIP over TLS（ポート 3496）。暗号化されているため読めません。	表示
+UDP 5000↔5001	3	ツール未対応 SOME/IP・DoIP・SoAd PDU の形ではありません（ほかのプロトコル）。DoIP なら 13400 以外のポートを使っている可能性があります。	表示
+
+ツール未対応 IP フラグメント 3 件。結合は未対応のため、中身は読めません。
+
+4. 定義のない SOME/IP・PDU
+ID	件数	理由	
+1234.0001	3	ARXML 通知なのに ID の最上位ビットが 0 です。ARXML ではイベント 0x8001（イベントIDに 0x8000 を足した値）として定義されています。ECU が送る ID か ARXML のイベントIDのどちらかが仕様と違います。	表示
+1234.8099	3	ARXML サービス 0x1234 はありますが、イベント 0x8099 がありません。	表示
+4321.8001	3	ARXML サービス 0x4321 が ARXML にありません。	表示
+5. 定義はあるが長さが合わない
+ID	件数	内容	
+1234.8001
+VehicleInfo.VehicleSpeed	3	ARXML 定義どおりに読むと 4 バイトで終わりますが、データ部は 6 バイトあります。	表示
+1234.8003
+VehicleInfo.Temp	3	ARXML 定義どおりに読むとデータが足りません（データ部 1 バイト）。	表示
+PDU 0x00000101
+Batt_PDU	3	ARXML PDU の長さが ARXML では 6 バイト、実データは 2 バイトです。	表示
+
+この場合、それより後ろの信号の値がずれるか、出ません。ARXML の型の定義のほか、配列・文字列の長さフィールドの大きさ（ツールは4バイトと仮定）、構造体の長さフィールド、TLV の設定が実データと違う可能性があります。
+ show f|42000 → 6 / 33 件
+ show f|30510 → 3 / 33 件
+ show f|50000 → 3 / 33 件
+ show f|5001 → 3 / 33 件
+ show s|1234.0001 → 3 / 21 件
+ show s|1234.8099 → 3 / 21 件
+ show s|4321.8001 → 3 / 21 件
+ show s|1234.8001 → 3 / 21 件
+ show s|1234.8003 → 3 / 21 件
+ show s|PDU 0x00000101 → 3 / 21 件
+page errors: none

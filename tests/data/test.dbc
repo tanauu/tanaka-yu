@@ -1,0 +1,6 @@
+VERSION ""
+
+BO_ 512 MuxMsg: 8 ECU
+ SG_ Sel M : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ ValA m0 : 8|8@1+ (1,0) [0|255] "" Vector__XXX
+ SG_ ValB m1 : 8|8@1+ (1,0) [0|255] "" Vector__XXX

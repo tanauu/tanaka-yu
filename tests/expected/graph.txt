@@ -1,0 +1,54 @@
+initial                    | 0.50 〜 30.49 | 幅 29.990 s（全体の 100.0%）
+enter 10-12                | 10.000 〜 12.000 | 幅 2.000 s（全体の 6.7%）
+next                       | 11.000 〜 13.000 | 幅 2.000 s（全体の 6.7%）
+prev x2                    | 9.000 〜 11.000 | 幅 2.000 s（全体の 6.7%）
+zoom in                    | 9.500 〜 10.500 | 幅 1.000 s（全体の 3.3%）
+zoom out x2                | 8.000 〜 12.000 | 幅 4.000 s（全体の 13.3%）
+preset 0.1                 | 9.9500 〜 10.0500 | 幅 100.0 ms（全体の 0.3%）
+preset 1                   | 9.500 〜 10.500 | 幅 1.000 s（全体の 3.3%）
+preset 60                  | 0.50 〜 60.50 | 幅 60.000 s（全体の 200.1%）
+preset all                 | 0.50 〜 30.49 | 幅 29.990 s（全体の 100.0%）
+preset 10                  | 10.495 〜 20.495 | 幅 10.000 s（全体の 33.3%）
+overview click 90%         | 20.49 〜 30.49 | 幅 10.000 s（全体の 33.3%）
+overview drag to 60%       | 10.82 〜 20.82 | 幅 10.000 s（全体の 33.3%）
+A only: hidden
+A+B:
+カーソル A 10.521930 s B 11.381579 s Δt 859.6 ms（1/Δt 1.16327 Hz） 表をコピー B を消す
+Engine.Speed | km/h | 232 km/h | 246 km/h | 14 | 233 | 246 | 242.593 | 86
+Engine.Rpm | rpm | 5500 rpm | 1525 rpm | -3975 | 1525 | 5650 | 4186.1 | 86
+Engine.Flag |  | 0 | 200 | 200 | 0 | 200 | 90.6977 | 86
+expected Speed A=232 B=246 n=86 min=233 max=246 avg=242.593
+expected Rpm   A=5500 B=1525 n=86 min=1525 max=5650 avg=4186.047
+clear: hidden
+B button: カーソル A 10.666667 s B 11.333333 s Δt 666.7 ms（1/Δt 1.5 Hz） 表をコピー B を消す
+clear B: hidden
+--- 4 signals
+start                  | canvas 480 | on: 大 | stored null
+fit                    | canvas 688 | on: 収める | stored 0
+L                      | canvas 480 | on: 大 | stored 120
+M                      | canvas 304 | on: 中 | stored 76
+S                      | canvas 192 | on: 小 | stored 48
+fit                    | canvas 688 | on: 収める | stored 0
+Ctrl+wheel down x3     | canvas 456 | on: - | stored 114
+Ctrl+wheel up x1       | canvas 524 | on: - | stored 131
+--- 20 signals
+start                  | canvas 1626 | on: 大 | stored 120
+fit                    | canvas 688 | on: 収める | stored 0
+L                      | canvas 1626 | on: 大 | stored 120
+M                      | canvas 1142 | on: 中 | stored 76
+S                      | canvas 798 | on: 小 | stored 48
+fit                    | canvas 688 | on: 収める | stored 0
+Ctrl+wheel down x3     | canvas 666 | on: - | stored 36
+Ctrl+wheel up x1       | canvas 721 | on: - | stored 41
+series: 20
+after hide 3: 3 | すべて表示（3 件非表示）
+order: VehSpeed,EngRpm,Throttle,CoolantT,OilP,Torque,Gear,Brake,DoorFL,DoorFR,Ignition,TurnSig,Wiper,DriveMode,Steer,YawRate,LatAcc,BattV,Fuel,AbsActive
+after ArrowDown on 1st: EngRpm,VehSpeed,Throttle,CoolantT,OilP,Torque,Gear,Brake,DoorFL,DoorFR,Ignition,TurnSig,Wiper,DriveMode,Steer,YawRate,LatAcc,BattV,Fuel,AbsActive
+after show all: 0 | すべて隠す
+search spe: [">✓VehSpeed [km/h] | Ch1 200 Powertrain"]
+search eng rpm: [">✓EngRpm [rpm] | Ch1 200 Powertrain"]
+search zzz: ["  該当する信号がありません"]
+search a: 14 hits
+Enter on 3rd hit: 20 → 20 | toast Gear は追加済みです
+Esc hides: true
+page errors: none

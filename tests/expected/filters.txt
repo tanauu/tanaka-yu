@@ -1,0 +1,38 @@
+all trace IDs: 100 00000100x 1F0 300 200 18DAF110x 7E0 7E8 000007E0x 000007E8x
+trace "100"            → 100
+trace "100x"           → 00000100x
+trace "100-1FF"        → 100 1F0
+trace "100-1FFx"       → 00000100x
+trace "18DAF110"       → 18DAF110x
+trace "ACC"            → 300(ACC)
+trace "name:ACC"       → 300(ACC)
+trace "id:ACC"         → 
+trace "!name:ACC"      → 100 00000100x 1F0 200(Engine) 18DAF110x 7E0 7E8 000007E0x 000007E8x
+trace "!100"           → 00000100x 1F0 300(ACC) 200(Engine) 18DAF110x 7E0 7E8 000007E0x 000007E8x
+trace "300 !name:acc"  → 
+trace "engine"         → 200(Engine)
+trace 7E*              → 7E0 7E8
+trace 7*               → 7E0 7E8
+trace 18DA*            → 18DAF110x
+trace 18DA*x           → 18DAF110x
+trace !18DA*           → 100 00000100x 1F0 300 200 7E0 7E8 000007E0x 000007E8x
+trace 18D*             → 18DAF110x
+trace 7E*-7F*          → 7E0 7E8
+trace 18DA*-18DB*      → 18DAF110x
+trace 7E*x             → 
+ext   100              → 00000100x
+ext   18DAF110         → 18DAF110x
+ext   !100             → 18DAF110x 000007E0x 000007E8x
+ext   18DA*            → 18DAF110x
+ext   18*              → 18DAF110x
+ext   7E*              → 
+ext   !18DA*           → 00000100x 000007E0x 000007E8x
+diag default             → 3 rows: 18DAF110x 7E0 7E8
+diag 7E0x-7EFx            → 2 rows: 000007E0x 000007E8x
+diag 7DF,7E*,18DA*,18DB*  → 3 rows: 18DAF110x 7E0 7E8
+ext 18DA0000-18DAFFFF    | 120 / 拡張ID 320 件
+ext 18DA0000-18DBFFFF    | 160 / 拡張ID 320 件
+ext !18DA0000-18DAFFFF   | 200 / 拡張ID 320 件
+ext PGN DA00             | 160 / 拡張ID 320 件
+ID stats sorted: 1CDAF110x/ 18FEF100x/ 18FECA00x/ 18DB33F1x/ 18DAF111x/ 18DAF110x/ 18DA10F1x/ 0CF00400x/
+page errors: none

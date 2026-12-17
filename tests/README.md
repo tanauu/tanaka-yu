@@ -1,0 +1,58 @@
+# 回帰テスト
+
+`CAN_log_analyzer_v2.1.html` を実際にブラウザ（Chromium）で開いてログや DB を読み込み、表示や計算の結果を
+`tests/expected/*.txt`（正解）と比べます。ツールを直したあとに実行して、ほかの機能が壊れていないかを確かめます。
+
+## 準備（初回だけ）
+
+Node.js 18 以降と Python 3 が必要です。リポジトリのフォルダで次を実行します。
+
+```bash
+npm install
+```
+
+```bash
+npx playwright install chromium
+```
+
+## 実行
+
+```bash
+npm test
+```
+
+（`node tests/run.js` と同じです。）すべて一致すれば「すべて正解と一致」と出ます。違うところがあると、
+テスト名と違う行（正解と結果）を表示し、結果の全文を保存した場所を示します。全部で 1 分ほどかかります。
+
+| 使い方 | 内容 |
+|---|---|
+| `node tests/run.js graph eth` | 名前を指定して一部だけ実行 |
+| `node tests/run.js --html 別の.html` | 別のファイル（古い版など）を対象にする |
+| `node tests/run.js --update` | 今の結果を正解として保存する |
+
+**`--update` は、結果の違いが意図どおり（機能を変えた・直した）と確かめてから使ってください。**
+保存した `tests/expected/*.txt` の差分は、git で確認してからコミットします。
+
+## テストの中身
+
+| 名前 | 確かめること | 使うデータ |
+|---|---|---|
+| `blf` | BLF の読み込み（圧縮・非圧縮・混在・途中で切れたもの・BLF でないもの）。読み込みの区切りの大きさを変えても同じ結果か、進み具合が正しく増えるか。同じフレームを書いた ASC と BLF が同じ結果になるか | `gen/blf.py` で実行時に作る |
+| `trace` | マルチプレクス信号、ID統計、診断の解読と応答時間 | `data/test.*` |
+| `filters` | トレース・拡張ID・診断の ID フィルタ（範囲・除外・名前・上位桁の `*`）、PGN、ID統計の並べ替え | `data/filter.*`、`data/ext.asc` |
+| `container` | Container PDU の詳細表示と、グラフの各信号の値（別に計算した正解 `data/cont_exp.json` と比べる）。ARXML を分けたときの読み込み | `testdata/container`、`data/*.arxml` |
+| `graph` | 範囲バー、2本カーソルと区間統計（ASC から計算した値も並べて出す）、段の高さ、表示中リストの操作、信号の検索 | `data/long.*`、`testdata/graph` |
+| `i18n` | 英語表示で日本語が残らないか（ログの中身は除く）、言語の記憶 | 上のデータ、`testdata/ethernet` |
+| `eth` | Ethernet：コンテナあり・なしの BLF と ASC で同じ結果か、SOME/IP の信号、DoIP、タブの表示と検索、グラフへの追加、「未解読の内訳」 | `testdata/ethernet`、`gen/eth.py` |
+
+## ファイル
+
+- `run.js`：実行と比較。読み込み時間のように毎回変わる値は、比べる前にそろえます。
+- `lib.js`：共通の部品（ページを開く、DB・ログを読み込む、残っている日本語を探す など）。
+- `cases/*.js`：テスト本体。`t.log(...)` で書いた行が結果になります。テストを足すときは、ここにファイルを作り、`--update` で正解を作ります。
+- `data/`：テスト用の小さなログと DB。
+- `gen/`：テストデータを作るスクリプト。
+  - `blf.py`：`blf` テストの BLF と ASC（実行時に一時フォルダへ作ります）
+  - `eth.py`：`testdata/ethernet` の `eth.blf`・`eth.asc` と、コンテナを使わない `eth_raw.blf`
+  - `eth_report.py`：`testdata/ethernet/decode_report.asc`
+- `expected/`：正解。
