@@ -245,6 +245,9 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .xmsg p{margin:6px 0 0;font-size:12.5px}
 .hexd{font:11.5px/1.45 var(--mono);white-space:pre;overflow:auto;margin:4px 0;background:var(--hv);padding:6px 8px;border-radius:6px}
 .sdl{margin:4px 0;padding-left:18px;font-size:12px}
+.rwl{margin:4px 0;padding-left:18px;font-size:12.5px}.rwl li{margin:4px 0}
+.tag.rw-arxml{background:#cce3fd;color:#10223a}.tag.rw-log{background:#f9dca4;color:#10223a}.tag.rw-tool{background:#e0e0e0;color:#10223a}
+.det td .tag{margin-right:2px}.det th,.det td .sm{white-space:nowrap}
 </style>
 <section class="tab" id="t-eth">
   <div class="bar">
@@ -254,6 +257,7 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
     <label class="xo xs" hidden>種類 <select id="xMt"><option value="">全て</option><option value="ntf">通知 (イベント)</option><option value="req">要求</option><option value="resp">応答</option><option value="err">エラー</option><option value="sd">SD</option><option value="pdu">PDU</option></select></label>
     <label class="xo xd" hidden>種別 <select id="xDk"><option value="">全て</option><option value="Req">要求</option><option value="Pos">肯定応答</option><option value="Neg">否定応答</option><option value="Ctl">制御・ACK</option></select></label>
     <label>検索 <input id="xQ" placeholder="IP・ポート・ID・名前" size="20" title="部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。"></label>
+    <button class="sm" id="xRep" title="読めなかったフレームやメッセージを理由ごとに数え、ARXML・ログ・ツールのどこに原因がありそうかを表示します">未解読の内訳</button>
     <span class="sp"></span><span class="hint" id="xCount"></span>
   </div>
   <div class="split">
@@ -619,10 +623,10 @@ function ethAnalyze(E,defs){
 function ethSignals(def,m,isPdu){
   if(def.kind==='pdu'){let base=8;
     if(!isPdu){const L=u32be(m,4);base=def.plen>0?(def.plen===L?8:16):(def.sigs.length&&Math.min(...def.sigs.map(s=>s.start))>=64?8:16);} // PDU に SOME/IP ヘッダーの後半8バイトが含まれるか
-    return decodeList(def.sigs,m.subarray(base),[]);}
-  const mt=m[14]&~0x20,args=(mt===0x80||mt===0x81)?def.resp:def.req,out=[];if(!args)return out;
+    const o=decodeList(def.sigs,m.subarray(base),[]);o.end=def.plen>0?base+def.plen:m.length;o.len=m.length;return o;}
+  const mt=m[14]&~0x20,args=(mt===0x80||mt===0x81)?def.resp:def.req,out=[];out.len=m.length;out.end=m.length;if(!args)return out;
   let p=16;for(const a of args){p=deser(a.t,m,p,a.name,out,0);if(p<0)break;}
-  return out;}
+  out.end=p;return out;} // end: 定義どおりに読んだ終わりの位置（-1 = データが足りない・型が分からない）。len: 実際の長さ
 function deser(t,b,p,path,out,dep){
   if(!t||dep>16)return -1;
   if(t.c==='prim'){const nb=Math.max(1,Math.ceil(t.bits/8));if(p+nb>b.length)return -1;let raw;
@@ -883,7 +887,7 @@ function parseARXML(text){
   // Ethernet: SoAd の PDU（ヘッダーID → I-PDU の信号）と、SOME/IP のサービス定義（サービスID・メソッド/イベントID → データ型）
   const EM=new Map(),est={pdus:0,svc:0,unk:0};
   for(const h of all(doc,'HEADER-ID')){const pe=h.parentElement,pr=pe&&kid(pe,'PDU-TRIGGERING-REF'),hid=num(h);if(!pr||isNaN(hid))continue;
-    const pt=ref(pr),ip=pt&&ref(kid(pt,'I-PDU-REF'));if(!ip||EM.has(hid>>>0))continue;const sigs=[];loadPdu(ip,0,null,sigs,0,null);
+    const pt=ref(pr),ip=pt&&ref(kid(pt,'I-PDU-REF'));if(!ip||EM.has(hid>>>0))continue;const sigs=[],g0=st.groups;loadPdu(ip,0,null,sigs,0,null);est.groups=(est.groups||0)+st.groups-g0;
     EM.set(hid>>>0,{kind:'pdu',name:name(ip),sigs,plen:num(kid(ip,'LENGTH'))});est.pdus++;}
   const dtm=new Map();for(const m of all(doc,'DATA-TYPE-MAP')){const a=ref(kid(m,'APPLICATION-DATA-TYPE-REF')),i=ref(kid(m,'IMPLEMENTATION-DATA-TYPE-REF'));if(a&&i)dtm.set(a,i);}
   const pref=(e,n)=>{const p=kid(e,'SW-DATA-DEF-PROPS');if(!p)return null;const c=desc(p,'SW-DATA-DEF-PROPS-CONDITIONAL')||p;return kid(c,n);};
@@ -1432,6 +1436,65 @@ function addEthSeries(id,name){const t=[],v=[];let sig=null;
   G.ser.push({key:'e:'+id,sig,label,unit:sig.unit||'',t:Float64Array.from(t),v:Float64Array.from(v),col:COL[G.ser.length%COL.length],dig:isDig(sig,v),hid:false});
   if(G.ser.length===1)fitAll();renderGList();drawG();}
 
+/* 未解読の内訳: 読めなかったものを理由ごとに数え、ARXML・ログ・ツールのどれの問題かを示す */
+function ethReportData(){const E=ethE(),raw=new Map(),und=new Map(),mis=new Map(),R={frag:0,rawN:0,undN:0,misN:0};
+  const add=(M,k,o)=>{let g=M.get(k);if(!g)M.set(k,g={...o,n:0,ch:new Set()});g.n++;return g;};
+  for(let i=0;i<E.n;i++){const c=EA.pc[i];if(c!==EP_UDP&&c!==EP_TCP&&c!==EP_IP4&&c!==EP_IP6)continue;const b=E.bytes(i),r=ethParse(b);
+    if(r.ip&&r.ip.frag&&!r.udp&&!r.tcp){R.frag++;continue;}const l=r.udp||r.tcp;if(!l)continue;const d=b.subarray(r.pay,r.payEnd);if(!d.length)continue;
+    let why='other',id=null;
+    if(l.sp===3496||l.dp===3496)why='tls';
+    else{let q=0;while(q+8<=d.length){const L=u32be(d,q+4);if(L>65535)break;q+=8+L;} // [ID][長さ] の並びでちょうど終わるか
+      if(q===d.length){id=u32be(d,0);why='pdu_noid';}
+      else if(d.length>=16&&d[12]===1&&SOMEIP_MT[d[14]&~0x20]!=null){const L=u32be(d,4);id=u32be(d,0);why=d.length<8+L?(r.tcp?'si_tcp':'si_short'):'si_len';}}
+    const pa=Math.min(l.sp,l.dp),pb=Math.max(l.sp,l.dp);R.rawN++;
+    add(raw,`${r.udp?'UDP':'TCP'} ${pa}-${pb} ${why} ${id}`,{pr:r.udp?'UDP':'TCP',pa,pb,why,id,len:d.length,i});}
+  const svcs=new Set();for(const k of EDEFS.keys())svcs.add(k>>>16);
+  for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.sd)continue;
+    if(!x.pdu&&(x.h.mt&~0x20)===0x02&&!(x.h.meth&0x8000)&&EDEFS.has((x.id|0x8000)>>>0)){R.undN++;add(und,x.id,{x,why:'ntf',k});continue;} // 通知なのに最上位ビットが 0
+    if(!x.def){R.undN++;const why=x.pdu?'pdu':EDEFS.has((x.id^0x8000)>>>0)?'bit':svcs.has(x.h.svc)?'method':'service';add(und,x.id,{x,why,k});continue;}
+    if(x.h&&((x.h.mt&~0x20)===0x81||x.h.rc)&&x.m.length<=16)continue; // エラー応答は中身なしでよい
+    const L=siSig(x);if(L.end>=0&&L.end===L.len)continue;R.misN++;
+    const hd=x.pdu?8:16,g=add(mis,x.id,{x,k,short:0,extra:0,lens:new Map()});if(L.end<0)g.short++;else g.extra++;g.need=L.end-hd;g.lens.set(L.len-hd,(g.lens.get(L.len-hd)||0)+1);}
+  return{R,raw:[...raw.values()].sort((a,b)=>b.n-a.n),und:[...und.values()].sort((a,b)=>b.n-a.n),mis:[...mis.values()].sort((a,b)=>b.n-a.n)};}
+function ethReport(){const E=ethE(),d=$('#xdet');if(!E||!EA){d.innerHTML=`<p class="hint">${$t('Ethernet フレームがありません。','No Ethernet frames.')}</p>`;return;}
+  const D=ethReportData(),M=S.meta,who=w=>`<span class="tag rw-${w}">${w==='arxml'?'ARXML':w==='log'?$t('ログ','Log'):$t('ツール未対応','Not supported')}</span>`,top=12;
+  const go=(m,q)=>`<button class="sm" data-rq="${esc(m+'|'+q)}">${$t('表示','Show')}</button>`;
+  let h=`<div class="det"><h2>${$t('未解読の内訳','Decode report')}</h2><p class="hint">${$t('読めなかったものを理由ごとに数えました。札は原因がどこにあるかの目安です。','What could not be decoded, counted by reason. The tag shows where the cause most likely is.')}</p>`;
+  // 1. 読み込み
+  const ld=[];if(M.ethBad)ld.push(`${who('log')} ${$t(`読めない ETH 行 ${M.ethBad} 件。ASC の書式が想定と違います。その行の例があれば読めるように直せます。`,`${M.ethBad} unreadable ETH lines. The ASC format differs from what the tool expects; with an example line the tool can be fixed to read it.`)}`);
+  if(M.skipped)ld.push(`${who('tool')} ${$t(`BLF の未対応オブジェクト ${M.skipped} 件（LIN・FlexRay などのほか、未対応の Ethernet 系オブジェクトも含む）。`,`${M.skipped} unsupported BLF objects (LIN, FlexRay and others, including unsupported Ethernet object types).`)}`);
+  h+=`<h3>${$t('1. ログの読み込み','1. Reading the log')}</h3>`+(ld.length?`<ul class="rwl">${ld.map(s=>`<li>${s}</li>`).join('')}</ul>`:`<p class="hint">${$t(`問題なし（Ethernet ${E.n.toLocaleString()} 件）`,`No problems (${E.n.toLocaleString()} Ethernet frames)`)}</p>`);
+  // 2. 定義
+  let nS=0,nP=0;for(const v of EDEFS.values())v.kind==='pdu'?nP++:nS++;const ar=[];
+  for(const db of DBS)if(db.eth&&db.eth.est){const s=db.eth.est;if(s.unk)ar.push(`${who('tool')} ${esc(db.name)}: ${$t(`型が分からない SOME/IP のデータ ${s.unk} 件。その値は読めません。`,`${s.unk} SOME/IP data types could not be resolved; those values cannot be read.`)}`);
+    if(s.groups)ar.push(`${who('tool')} ${esc(db.name)}: ${$t(`信号グループ（SOME/IP トランスフォーマーで直列化する形）${s.groups} 件は未対応です。`,`${s.groups} signal groups (serialized with the SOME/IP transformer) are not supported.`)}`);}
+  h+=`<h3>${$t('2. Ethernet の定義（ARXML）','2. Ethernet definitions (ARXML)')}</h3>`+(EDEFS.size?`<p class="hint">${$t(`サービス定義 ${nS} 件、ヘッダーID付きの PDU ${nP} 件`,`${nS} service definitions, ${nP} PDUs with header IDs`)}</p>`:`<p>${who('arxml')} ${$t('Ethernet の定義がありません。SOME/IP のサービス定義かヘッダーID付きの PDU を含む ARXML を「DB管理」で追加してください。CAN の定義だけの ARXML では SOME/IP は読めません。','No Ethernet definitions. Add an ARXML with SOME/IP service definitions or PDUs with header IDs in "DB manager". An ARXML with CAN definitions only cannot decode SOME/IP.')}</p>`)+(ar.length?`<ul class="rwl">${ar.map(s=>`<li>${s}</li>`).join('')}</ul>`:'');
+  // 3. 分類できなかったデータ
+  const RW={tls:['tool',$t('DoIP over TLS（ポート 3496）。暗号化されているため読めません。','DoIP over TLS (port 3496). It is encrypted and cannot be read.')],
+    si_tcp:['tool',$t('SOME/IP の形ですが、TCP のセグメントをまたいでいます（未対応）。','Looks like SOME/IP, but spans several TCP segments (not supported).')],
+    si_short:['tool',$t('SOME/IP の形ですが、データが長さフィールドより短い。SOME/IP-TP の分割か IP フラグメントの可能性があります（未対応）。','Looks like SOME/IP, but the data is shorter than its length field: probably split by SOME/IP-TP or IP fragmentation (not supported).')],
+    si_len:['log',$t('SOME/IP の形ですが、長さフィールドと UDP のデータ長が合いません。','Looks like SOME/IP, but the length field does not match the UDP data length.')],
+    pdu_noid:['arxml',''],other:['tool',$t('SOME/IP・DoIP・SoAd PDU の形ではありません（ほかのプロトコル）。DoIP なら 13400 以外のポートを使っている可能性があります。','Not SOME/IP, DoIP or a SoAd PDU (another protocol). If it is DoIP, it may use a port other than 13400.')]};
+  h+=`<h3>${$t('3. 分類できなかった UDP / TCP','3. UDP / TCP data that was not recognized')}</h3>`;
+  if(!D.raw.length&&!D.R.frag)h+=`<p class="hint">${$t('なし','None')}</p>`;
+  else{h+=`<table><tr><th>${$t('ポート','Ports')}</th><th class="r">${$t('件数','Count')}</th><th>${$t('理由','Reason')}</th><th></th></tr>`+D.raw.slice(0,top).map(g=>{const [w,t]=RW[g.why];const tx=g.why==='pdu_noid'?$t(`SoAd PDU の形（ID 0x${hex(g.id,8)}）。この ID が ARXML にありません。`,`Looks like a SoAd PDU (ID 0x${hex(g.id,8)}); this ID is not in the ARXML.`):t;
+      return`<tr><td class="mono">${g.pr} ${g.pa}↔${g.pb}${g.id!=null&&g.why!=='pdu_noid'?`<br><span class="dim">ID ${hex(g.id>>>16,4)}.${hex(g.id&0xFFFF,4)}</span>`:''}</td><td class="r">${g.n}</td><td>${who(w)} ${esc(tx)}</td><td>${go('f',String(g.pb===13400||g.pb===30490?g.pa:g.pb))}</td></tr>`;}).join('')+'</table>';
+    if(D.raw.length>top)h+=`<p class="hint">${$t(`ほか ${D.raw.length-top} 組`,`and ${D.raw.length-top} more`)}</p>`;
+    if(D.R.frag)h+=`<p>${who('tool')} ${$t(`IP フラグメント ${D.R.frag} 件。結合は未対応のため、中身は読めません。`,`${D.R.frag} IP fragments. Reassembly is not supported, so their content cannot be read.`)}</p>`;}
+  // 4. 定義のない SOME/IP
+  const UW={service:x=>$t(`サービス 0x${hex(x.h.svc,4)} が ARXML にありません。`,`Service 0x${hex(x.h.svc,4)} is not in the ARXML.`),method:x=>$t(`サービス 0x${hex(x.h.svc,4)} はありますが、${x.h.meth&0x8000?'イベント':'メソッド'} 0x${hex(x.h.meth,4)} がありません。`,`Service 0x${hex(x.h.svc,4)} exists, but ${x.h.meth&0x8000?'event':'method'} 0x${hex(x.h.meth,4)} does not.`),
+    bit:x=>$t(`最上位ビットだけが違う ID（0x${hex(x.h.meth^0x8000,4)}）が定義にあります。イベントかメソッドかの扱いが ARXML と違う可能性があります。`,`An ID that differs only in the top bit (0x${hex(x.h.meth^0x8000,4)}) is defined. The ARXML may treat it as a method instead of an event, or the reverse.`),
+    ntf:x=>$t(`通知なのに ID の最上位ビットが 0 です。ARXML ではイベント 0x${hex(x.h.meth|0x8000,4)}（イベントIDに 0x8000 を足した値）として定義されています。ECU が送る ID か ARXML のイベントIDのどちらかが仕様と違います。`,`A notification whose ID has the top bit cleared. The ARXML defines it as event 0x${hex(x.h.meth|0x8000,4)} (event ID plus 0x8000). Either the ID the ECU sends or the event ID in the ARXML differs from the specification.`),
+    pdu:x=>$t(`ヘッダーID 0x${hex(x.id,8)} の PDU が ARXML にありません。`,`No PDU with header ID 0x${hex(x.id,8)} in the ARXML.`)};
+  h+=`<h3>${$t('4. 定義のない SOME/IP・PDU','4. SOME/IP and PDUs without a definition')}</h3>`+(D.und.length?`<table><tr><th>ID</th><th class="r">${$t('件数','Count')}</th><th>${$t('理由','Reason')}</th><th></th></tr>`+D.und.slice(0,top).map(g=>`<tr><td class="mono">${siIdS(g.x)}</td><td class="r">${g.n}</td><td>${who('arxml')} ${esc(UW[g.why](g.x))}</td><td>${go('s',g.x.pdu?hex(g.x.id,8):siIdS(g.x))}</td></tr>`).join('')+'</table>'+(D.und.length>top?`<p class="hint">${$t(`ほか ${D.und.length-top} 種類`,`and ${D.und.length-top} more`)}</p>`:''):`<p class="hint">${$t('なし','None')}</p>`);
+  // 5. 定義と長さが合わない
+  h+=`<h3>${$t('5. 定義はあるが長さが合わない','5. Defined, but the length does not match')}</h3>`+(D.mis.length?`<table><tr><th>ID</th><th class="r">${$t('件数','Count')}</th><th>${$t('内容','Details')}</th><th></th></tr>`+D.mis.slice(0,top).map(g=>{const L=[...g.lens.keys()].sort((a,b)=>a-b),ls=L.length>3?`${L[0]}〜${L[L.length-1]}`:L.join(' / ');
+      const t=g.x.pdu||g.x.def.kind==='pdu'?(g.x.def.plen>0?$t(`PDU の長さが ARXML では ${g.x.def.plen} バイト、実データは ${ls} バイトです。`,`The PDU length is ${g.x.def.plen} bytes in the ARXML, but ${ls} bytes in the data.`):$t(`ARXML の信号の位置が実データ（${ls} バイト）からはみ出しています。`,`Signal positions in the ARXML go past the end of the data (${ls} bytes).`)):g.short?$t(`定義どおりに読むとデータが足りません（データ部 ${ls} バイト）。`,`Reading by the definition runs past the end of the data (payload ${ls} bytes).`):$t(`定義どおりに読むと ${g.need} バイトで終わりますが、データ部は ${ls} バイトあります。`,`Reading by the definition ends at ${g.need} bytes, but the payload has ${ls} bytes.`);
+      return`<tr><td class="mono">${siIdS(g.x)}<br><span class="dim">${esc(g.x.def.name)}</span></td><td class="r">${g.n}</td><td>${who('arxml')} ${esc(t)}</td><td>${go('s',siIdS(g.x))}</td></tr>`;}).join('')+'</table>'+`<p class="hint">${$t('この場合、それより後ろの信号の値がずれるか、出ません。ARXML の型の定義のほか、配列・文字列の長さフィールドの大きさ（ツールは4バイトと仮定）、構造体の長さフィールド、TLV の設定が実データと違う可能性があります。','Values after that point are shifted or missing. Besides the type definitions in the ARXML, the size of the array/string length fields (the tool assumes 4 bytes), a struct length field or TLV settings may differ from the data.')}</p>`:`<p class="hint">${$t('なし','None')}</p>`);
+  d.innerHTML=h+'</div>';
+  d.querySelectorAll('[data-rq]').forEach(b=>b.onclick=()=>{const [m,q]=b.dataset.rq.split('|');$('#xProto').value='';$('#xMt').value='';$('#xDk').value='';$('#xCh').value='';$('#xQ').value=q;setXM(m);xvt().select(0);});}
+$('#xRep').onclick=ethReport;
+
 /* ---------- tabs / load ---------- */
 function showTab(t){document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));document.querySelectorAll('.tab').forEach(s=>s.classList.toggle('on',s.id==='t-'+t));
   if(t==='graph')drawG();if(t==='diag'&&diagDirty)runDiag();if(t==='trace')TV.setN(view.length,true);if(t==='ext')EV.setN(eview.length,true);if(t==='diag')DV.setN(dview.length,true);if(t==='eth')xvt().setN(XM==='f'?xview.length:XM==='s'?sview.length:dxview.length,true);}
@@ -1465,7 +1528,7 @@ async function loadDbc(files){dropSample();let n=0,notes=[],multi=false;
     if(/\.(arxml|xml)$/i.test(f.name)||/^\s*</.test(txt)){const r=parseARXML(txt);if(r.st.dup)notes.push($t(`同一バス内の重複ID ${r.st.dup} 件は先勝ち`,`${r.st.dup} duplicate IDs on the same bus (the first one is used)`));if(r.st.container)notes.push($t(`ヘッダーなしの Container PDU ${r.st.container} 件は未対応`,`${r.st.container} container PDUs without headers are not supported`));if(r.st.noHid)notes.push($t(`ヘッダーIDが無い中身のPDU ${r.st.noHid} 件は読み飛ばし`,`skipped ${r.st.noHid} contained PDUs without a header ID`));
       if(r.buses.length>1)multi=true;
       for(const b of r.buses){const nm=r.buses.length>1?`${f.name} › ${b.name}`:f.name;const sc=savedCh(nm);addDb(nm,b.map,sc!=null?sc:0);n++;}
-      if(r.eth&&r.eth.size){addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth);n++;} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
+      if(r.eth&&r.eth.size){r.eth.est=r.st.eth;addDb(r.buses.length?`${f.name} › Ethernet`:f.name,new Map(),0,r.eth);n++;} // SOME/IP・SoAd PDU の定義（Ch の割り当てはなし）
       if(r.st.eth&&r.st.eth.unk)notes.push($t(`型が分からない SOME/IP のデータ ${r.st.eth.unk} 件`,`${r.st.eth.unk} SOME/IP data types could not be resolved`));}
     else{const nm=f.name,sc=savedCh(nm);addDb(nm,parseDBC(txt),sc!=null?sc:0);n++;}}
     catch(e){console.error(e);toast(f.name+': '+e.message);}}
@@ -1527,7 +1590,7 @@ const detHint=()=>S?$t('行を選択すると、DBCデコード結果とビッ�
 const extHint=()=>$t('29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。','Shows only frames with 29-bit IDs. Each ID is split in J1939 form (priority, PGN, destination DA, source SA). For diagnostic IDs such as 18DAxxyy, DA is the target address and SA the source address. PGN/SA/DA take comma-separated hex values.');
 const diagHint=()=>$t('行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。','Select a row to see the whole payload. ISO-TP supports normal addressing (SF/FF/CF, and the CAN FD SF/FF escape lengths). The response time is measured from the latest matching request with the same SID; after NRC 78 it runs until the final response.');
 const I18N={"ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF、7E* = 7E0〜7EF）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF, 7E* = 7E0–7EF). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF）。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF). Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小」か、グラフ上で Ctrl＋ホイールで変えられます。「収める」は表示中の信号を画面の高さに合わせます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S\" at the top, or with Ctrl+wheel on the graph. \"Fit\" fits the shown signals to the window height.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit。上位桁だけなら * を付ける（例 18DA*）": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit. For the leading digits only, add * (e.g. 18DA*).", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
-Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV"});
+Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV","未解読の内訳":"Decode report","読めなかったフレームやメッセージを理由ごとに数え、ARXML・ログ・ツールのどこに原因がありそうかを表示します":"Counts the frames and messages that could not be decoded, by reason, and shows whether the cause is likely in the ARXML, the log or the tool"});
 const ORIG=new WeakMap(); // 英語にした場所の元の日本語（日本語に戻すときは、ここにある場所だけを戻す）
 const DYN=new Set(['xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
 function applyStatic(){const en=LANG==='en';
