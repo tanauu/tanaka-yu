@@ -131,6 +131,14 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
 .gside{padding:12px;overflow:auto;background:var(--pn);border-right:1px solid var(--ln);display:flex;flex-direction:column;gap:10px}
 .gside h3{font:600 13px Inter;margin:6px 0 0}
 .gside label{display:grid;gap:3px;font-size:12px;color:var(--mu)}
+.gfind{position:relative;display:grid;gap:4px}
+#gHits{border:1px solid var(--ln);border-radius:6px;background:var(--pn);max-height:300px;overflow:auto;font-size:12px}
+#gHits .gh{padding:5px 8px;cursor:pointer;border-bottom:1px solid var(--ln);line-height:1.35}
+#gHits .gh:last-child{border-bottom:0}
+#gHits .gh:hover{background:var(--hv)}#gHits .gh.on{background:var(--sel)}
+#gHits .gh b{font-weight:600;color:var(--ink)}#gHits .gh mark{background:#f9dca4;color:inherit;padding:0}
+#gHits .gh .dim{color:var(--mu)}#gHits .gh.done{opacity:.55}#gHits .gh.done b::after{content:' ✓';color:#1d9a5b}
+#gHits .gx{padding:5px 8px;color:var(--mu)}
 .g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .ser{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 0;border-bottom:1px solid var(--ln)}
 .ser i{width:12px;height:12px;border-radius:3px;flex:none}
@@ -169,6 +177,8 @@ table.st td.d{white-space:normal;word-break:break-all;min-width:180px}
   <div class="gsplit">
     <div class="gside">
       <h3>信号を追加</h3>
+      <div class="gfind"><label>信号を検索 <input id="gFind" type="search" autocomplete="off" placeholder="信号名・メッセージ名・ID" title="信号名・メッセージ名・ID の一部を入力すると候補が出ます。スペースで区切ると全部を含むものだけ。クリックか Enter でグラフに追加（↑↓で選択）"></label>
+        <div id="gHits" hidden></div></div>
       <label>メッセージ <select id="gMsg"></select></label>
       <label>信号 <select id="gSig"></select></label>
       <div id="gCustom" hidden>
@@ -1088,13 +1098,41 @@ const gVis=()=>G.ser.filter(s=>!s.hid);
 // 1bit の信号と、値テーブルを持ち値の種類が少ない信号は、帯（状態の表示）で描く
 function isDig(sig,v){if(sig.len===1)return true;if(!sig.vals||!sig.vals.size)return false;const u=new Set();for(let i=0;i<v.length;i++){u.add(v[i]);if(u.size>64)return false;}return true;}
 const CA='#ff7a1a',CB='#d6336c';
-function fillGraphSel(){
+function fillGraphSel(){GIDX=null;
   const ms=$('#gMsg');ms.innerHTML=STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id).map(s=>`<option value="${s.key}">Ch${s.ch} ${fmtId(s.id,s.ext)} ${esc(s.name)}</option>`).join('')+ethGraphOpts();fillSig();
 }
 const sigLbl=s=>(s.pdu?s.pdu+' › ':'')+s.name; // Container PDU の信号は PDU 名を前に付ける
 function fillSig(){const ev=$('#gMsg').value;if(ev.startsWith('e:')){$('#gSig').innerHTML=ethSigNames(+ev.slice(2)).map((s,j)=>`<option value="${j}">${esc(s.name)}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join('');togC();return;}
   const k=+$('#gMsg').value,D=defK(k);$('#gSig').innerHTML=(D?D.sigs.map((s,j)=>`<option value="${j}">${esc(sigLbl(s))}${s.unit?' ['+esc(s.unit)+']':''}</option>`).join(''):'')+`<option value="c">${$t('カスタム (ビット指定)…','Custom (bit fields)…')}</option>`;togC();}
 function togC(){$('#gCustom').hidden=$('#gSig').value!=='c';}
+/* 信号の検索: 全メッセージの信号から名前・メッセージ名・ID で探して追加する */
+let GIDX=null,ghits=[],ghOn=0;
+function gIndex(){const L=[];
+  for(const s of STATS.slice().sort((a,b)=>a.ch-b.ch||a.id-b.id)){const D=defK(s.key);if(!D)continue;const ml=`Ch${s.ch} ${fmtId(s.id,s.ext)} ${s.name}`;
+    D.sigs.forEach((g,j)=>L.push({m:String(s.key),j,sig:sigLbl(g),unit:g.unit||'',ml,o:g}));}
+  if(EA){const seen=new Map();for(let k=0;k<EA.si.n;k++){const x=siAt(k);if(x.def&&!x.sd&&!seen.has(x.id))seen.set(x.id,x);}
+    for(const x of [...seen.values()].sort((a,b)=>a.id-b.id)){const ml=`Ethernet ${siIdS(x)} ${x.def.name}`;ethSigNames(x.id).forEach((g,j)=>L.push({m:'e:'+x.id,j,sig:g.name,unit:g.unit||'',ml,o:g}));}}
+  for(const e of L){e.ls=e.sig.toLowerCase();e.hay=(e.sig+' '+e.ml+' '+e.unit).toLowerCase();}return L;}
+const ghDone=e=>G.ser.some(s=>e.m.startsWith('e:')?s.key===e.m&&s.sig&&s.sig.name===e.sig:s.key===+e.m&&s.sig===e.o);
+function ghMark(txt,ws){let o=esc(txt);for(const w of ws){if(!w)continue;const re=new RegExp('('+esc(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','ig');o=o.replace(/(<[^>]*>)|([^<]+)/g,(a,tag,t)=>tag||t.replace(re,'<mark>$1</mark>'));}return o;}
+function gFind(){const q=$('#gFind').value.trim().toLowerCase(),box=$('#gHits');if(!q){box.hidden=true;ghits=[];return;}
+  if(!GIDX)GIDX=gIndex();const ws=q.split(/\s+/);
+  const r=[];for(const e of GIDX)if(ws.every(w=>e.hay.includes(w)))r.push([e.ls.startsWith(ws[0])?0:e.ls.includes(ws[0])?1:2,r.length,e]);
+  r.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);ghits=r.slice(0,200).map(x=>x[2]);ghOn=0;
+  if(!GIDX.length)box.innerHTML=`<div class="gx">${S?$t('信号の定義がありません。DB管理で DBC / ARXML を読み込んでください。','No signal definitions. Load a DBC / ARXML in the DB manager.'):$t('ログを読み込んでください。','Load a log first.')}</div>`;
+  else box.innerHTML=(ghits.length?ghits.map((e,i)=>`<div class="gh${i===0?' on':''}${ghDone(e)?' done':''}" data-i="${i}"><b>${ghMark(e.sig,ws)}</b>${e.unit?` <span class="dim">[${esc(e.unit)}]</span>`:''}<br><span class="dim">${ghMark(e.ml,ws)}</span></div>`).join(''):`<div class="gx">${$t('該当する信号がありません','No matching signals')}</div>`)
+    +(r.length>200?`<div class="gx">${$t(`ほか ${r.length-200} 件。語を足して絞り込んでください`,`${r.length-200} more. Add words to narrow down`)}</div>`:'');
+  box.hidden=false;}
+function ghAdd(i){const e=ghits[i];if(!e)return;if(ghDone(e)){toast($t(`${e.sig} は追加済みです`,`${e.sig} is already added`));return;}
+  $('#gMsg').value=e.m;fillSig();$('#gSig').value=String(e.j);togC();$('#gAdd').click();
+  const el=$(`#gHits .gh[data-i="${i}"]`);if(el&&ghDone(e))el.classList.add('done');}
+function ghSel(i){const it=$('#gHits').querySelectorAll('.gh');if(!it.length)return;ghOn=Math.max(0,Math.min(it.length-1,i));it.forEach((x,k)=>x.classList.toggle('on',k===ghOn));it[ghOn].scrollIntoView({block:'nearest'});}
+$('#gFind').oninput=gFind;$('#gFind').onfocus=()=>{GIDX=null;gFind();};
+$('#gFind').onkeydown=ev=>{if(ev.key==='ArrowDown'){ghSel(ghOn+1);ev.preventDefault();}else if(ev.key==='ArrowUp'){ghSel(ghOn-1);ev.preventDefault();}
+  else if(ev.key==='Enter'){ghAdd(ghOn);ev.preventDefault();}else if(ev.key==='Escape'){$('#gFind').value='';gFind();}};
+$('#gHits').onmousedown=ev=>ev.preventDefault(); // 入力欄からフォーカスを外さない
+$('#gHits').onclick=ev=>{const g=ev.target.closest('.gh');if(g){ghSel(+g.dataset.i);ghAdd(+g.dataset.i);}};
+$('#gFind').onblur=()=>setTimeout(()=>{if(document.activeElement!==$('#gFind'))$('#gHits').hidden=true;},150);
 $('#gMsg').onchange=fillSig;$('#gSig').onchange=togC;
 $('#gAdd').onclick=()=>{if(!S||!$('#gMsg').value)return;const ev=$('#gMsg').value;if(ev.startsWith('e:')){const id=+ev.slice(2),s=ethSigNames(id)[+$('#gSig').value];if(s)addEthSeries(id,s.name);return;}
   const k=+$('#gMsg').value,v=$('#gSig').value,D=defK(k);
@@ -1590,9 +1628,9 @@ const detHint=()=>S?$t('行を選択すると、DBCデコード結果とビッ�
 const extHint=()=>$t('29bit IDのフレームだけを表示します。IDはJ1939形式（優先度・PGN・宛先DA・送信元SA）に分解して表示します。18DAxxyyのような診断IDでは、DAがターゲットアドレス、SAがソースアドレスに当たります。PGN/SA/DAは16進でカンマ区切り指定できます。','Shows only frames with 29-bit IDs. Each ID is split in J1939 form (priority, PGN, destination DA, source SA). For diagnostic IDs such as 18DAxxyy, DA is the target address and SA the source address. PGN/SA/DA take comma-separated hex values.');
 const diagHint=()=>$t('行を選ぶとペイロード全体を表示します。ISO-TPは通常アドレッシング(SF/FF/CF、CAN FDのSF/FF拡張長)に対応。応答時間は同一SIDの直近要求からの経過、NRC78の後は最終応答まで計測。','Select a row to see the whole payload. ISO-TP supports normal addressing (SF/FF/CF, and the CAN FD SF/FF escape lengths). The response time is measured from the latest matching request with the same SID; after NRC 78 it runs until the final response.');
 const I18N={"ログを開く (.asc/.blf)": "Open log (.asc/.blf)", "DB管理": "DB manager", "エクスポート": "Export", "トレース": "Trace", "拡張ID": "Extended ID", "ID統計": "ID statistics", "グラフ": "Graph", "診断 (UDS/OBD)": "Diagnostics (UDS/OBD)", "7E0,7E8 100-1FF !3E0 名前": "7E0,7E8 100-1FF !3E0 name", "16進のID・範囲（100-1FF）、!で除外。7FF以下は11bit、29bitは末尾にx（例 100x）。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF、7E* = 7E0〜7EF）。名前は部分一致。16進と紛らわしい名前は name:ACC、IDに限定するときは id:ABC": "Hex IDs or ranges (100-1FF); prefix ! to exclude. Values up to 7FF are 11-bit; add x for 29-bit (e.g. 100x). For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF, 7E* = 7E0–7EF). Names match partially. Write name:ACC for a name that looks like hex, or id:ABC to match the ID only.", "全て": "All", "方向": "Dir", "種別": "Type", "データ": "Data", "例: 62 F1 90 / ?? 7F": "62 F1 90 / ?? 7F", "時刻へ": "Go to time", "秒": "s", "29bitのID・範囲、!で除外。上位桁だけなら * を付ける（18DA* = 18DA0000〜18DAFFFF）。名前は部分一致、16進と紛らわしい名前は name:ACC": "29-bit IDs or ranges; prefix ! to exclude. For the leading digits only, add * (18DA* = 18DA0000–18DAFFFF). Names match partially; write name:ACC for a name that looks like hex.", "行クリックでトレースをそのIDに絞り込み。周期は同一Ch・同一IDの受信間隔。ジッタ = (最大−最小)/平均。": "Click a row to filter the trace to that ID. The period is the interval between frames with the same channel and ID. Jitter = (max − min) / mean.", "信号を追加": "Add signal", "メッセージ": "Message", "信号": "Signal", "開始ビット": "Start bit", "長さ": "Length", "バイト順": "Byte order", "符号": "Sign", "係数": "Factor", "オフセット": "Offset", "名前 / 単位": "Name / unit", "グラフに追加": "Add to graph", "表示中": "Shown", "ドラッグで範囲ズーム、ホイールで拡大縮小、ダブルクリックで全体表示。上部の範囲バーで、時刻の直接入力・移動・幅の切り替えができます。クリックした時刻はトレースの「時刻へ」に反映されます。": "Drag to zoom into a range, use the wheel to zoom, double-click to show everything. The range bar at the top lets you type times, move, and change the width. The time you click is copied to \"Go to time\" in the trace.", "全体表示": "Fit all", "この時刻をトレースで": "Show this time in trace", "カーソル": "Cursors", "B を置く": "Place B", "カーソルを消す": "Clear cursors", "半画面戻る": "Back half a screen", "表示開始時刻 [s]": "Start time [s]", "表示終了時刻 [s]": "End time [s]", "半画面進む": "Forward half a screen", "拡大": "Zoom in", "縮小": "Zoom out", "表示幅": "Visible width", "全体": "Full", "高さ": "Height", "段の高さ": "Lane height", "大": "L", "中": "M", "小": "S", "収める": "Fit", "⋮⋮ をドラッグして並べ替え、チェックを外すと非表示。「線／帯」で描き方を切り替えます（ON/OFF や状態の信号は自動で帯）。段の高さは上部の「大・中・小」か、グラフ上で Ctrl＋ホイールで変えられます。「収める」は表示中の信号を画面の高さに合わせます。": "Drag ⋮⋮ to reorder; untick to hide. \"Line / Band\" switches how a signal is drawn (on/off and state signals become bands automatically). Change the lane height with \"L / M / S\" at the top, or with Ctrl+wheel on the graph. \"Fit\" fits the shown signals to the window height.", "全体バー：枠をドラッグで移動、枠の外をクリックでその位置へ": "Overview: drag the frame to move, click outside it to jump there", "診断ID": "Diag IDs", "7FF以下は11bit、29bitは末尾にx（例 7E0x）。7FFを超える値は29bit。上位桁だけなら * を付ける（例 18DA*）": "Values up to 7FF are 11-bit; add x for 29-bit (e.g. 7E0x). Values above 7FF are 29-bit. For the leading digits only, add * (e.g. 18DA*).", "FlowControl表示": "Show FlowControl", "要求": "Request", "肯定応答": "Positive response", "否定応答": "Negative response", "ISO-TPエラー": "ISO-TP error", "サービス": "Service", "再解析": "Re-analyze", "ここにドロップ (.asc / .blf / .dbc / .arxml)": "Drop here (.asc / .blf / .dbc / .arxml)", "トレース(フィルタ後)をCSV": "Trace (filtered) as CSV", "トレース(フィルタ後)をASC": "Trace (filtered) as ASC", "ID統計をCSV": "ID statistics as CSV", "診断結果をCSV": "Diagnostics as CSV", "DBC / ARXMLを追加": "Add DBC / ARXML", "閉じる": "Close", "DBごとに適用するチャネルを選びます。デコードは「そのChを指定したDB」→「全ChのDB」の順で探し、同じ段では上にあるDBが優先です。ARXMLに複数のCANクラスタがある場合はバスごとに分けて表示します。割り当ては、このブラウザでファイル名ごとに記憶します。": "Choose the channel each DB applies to. Decoding looks first in DBs assigned to that channel, then in DBs for all channels; within each step the upper DB wins. An ARXML with several CAN clusters is listed per bus. Assignments are remembered per file name in this browser."}; // 固定表示の日本語→英語
-Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV","未解読の内訳":"Decode report","読めなかったフレームやメッセージを理由ごとに数え、ARXML・ログ・ツールのどこに原因がありそうかを表示します":"Counts the frames and messages that could not be decoded, by reason, and shows whether the cause is likely in the ARXML, the log or the tool"});
+Object.assign(I18N,{"表示の切り替え":"View","フレーム":"Frames","プロトコル":"Protocol","種類":"Kind","通知 (イベント)":"Notification (event)","応答":"Response","エラー":"Error","制御・ACK":"Control / ACK","Ethernet（その他）":"Ethernet (other)","検索":"Search","IP・ポート・ID・名前":"IP, port, ID, name","部分一致。IPアドレス、ポート番号、SOME/IPのサービスID（例 1234 や 1234.8001）、定義の名前、DoIPのサービス名やアドレス（例 0E80）で絞り込めます。DoIPでは 22 のような2桁はSIDとして扱います。":"Partial match on IP addresses, port numbers, SOME/IP service IDs (e.g. 1234 or 1234.8001), definition names, and DoIP service names or addresses (e.g. 0E80). In the DoIP view a two-digit value such as 22 is taken as a SID.","Ethernet(表示中)をCSV":"Ethernet (current view) as CSV","信号を検索":"Search signals","信号名・メッセージ名・ID":"Signal, message or ID","信号名・メッセージ名・ID の一部を入力すると候補が出ます。スペースで区切ると全部を含むものだけ。クリックか Enter でグラフに追加（↑↓で選択）":"Type part of a signal name, message name or ID to list matching signals. Words separated by spaces must all match. Click or press Enter to add it to the graph (↑↓ to choose)","未解読の内訳":"Decode report","読めなかったフレームやメッセージを理由ごとに数え、ARXML・ログ・ツールのどこに原因がありそうかを表示します":"Counts the frames and messages that could not be decoded, by reason, and shows whether the cause is likely in the ARXML, the log or the tool"});
 const ORIG=new WeakMap(); // 英語にした場所の元の日本語（日本語に戻すときは、ここにある場所だけを戻す）
-const DYN=new Set(['xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
+const DYN=new Set(['gHits','xF','xS','xD','xdet','xCount','xCh','info','trace','ext','stats','detail','edetail','gList','gstat','gMsg','gSig','diag','ddet','dbList','dbConf','toast','fCount','eCount','dCount','gWid','fCh','eCh']); // JSが描く場所は対象外
 function applyStatic(){const en=LANG==='en';
   const walk=el=>{if(el.id&&DYN.has(el.id))return;
     if(el.dataset&&el.dataset.en!=null){if(el.dataset.ja==null)el.dataset.ja=el.innerHTML;el.innerHTML=en?el.dataset.en:el.dataset.ja;return;}
