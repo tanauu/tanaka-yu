@@ -1,0 +1,15 @@
+initial lang: ja
+after click: en
+JP left (empty): []
+db toast: Added 1 DB(s)
+log toast: Loaded 26 frames in N s / excluded 1 transmit requests (TxRq)
+JP left (log): []
+gWid: Width 2.000 s (6.7% of the log) | gstat head: Signal,Unit,Value at A,Value at B,Δ (B−A),Min (A–B),Max (A–B),Mean (A–B),Samples (A–B)
+search none: No matching signals
+JP left (graph): []
+eth bar: Frames SOME/IP DoIP Ch All 1 Type All Request Positive response Negative response Control / ACK Search Decode report 22 / 22 entries (2 negative)
+JP left (eth): []
+back: ja | gWid: 幅 9.045 s（全体の 100.0%） | series kept: 0
+reload (EN chosen): en | ID statistics
+reload (JA chosen): ja | ID統計
+page errors: none

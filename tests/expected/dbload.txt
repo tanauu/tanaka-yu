@@ -1,0 +1,19 @@
+async = sync: true | phases xml,idx,def | frames 4000
+cancel: DB の読み込みを中止しました（何も追加していません） | DB count: 0 | panel hidden: true
+ stages:
+  big.arxml | ファイルを読み込み中 · N MB | (moving bar)
+  big.arxml | XML を解析中 · N MB | (moving bar)
+  big.arxml | 参照を整理中 | (moving bar)
+  big.arxml | 定義を取り出し中 · i / n
+  % shown: yes, rising: true
+two files: DB 2 件追加 | DB count: 2 | panel hidden: true
+ stages:
+  big.arxml（1 / 2 ファイル目） | ファイルを読み込み中 · N MB | (moving bar)
+  big.arxml（1 / 2 ファイル目） | XML を解析中 · N MB | (moving bar)
+  big.arxml（1 / 2 ファイル目） | 参照を整理中 | (moving bar)
+  big.arxml（1 / 2 ファイル目） | 定義を取り出し中 · i / n
+  test.dbc（2 / 2 ファイル目） | ファイルを読み込み中 · N MB | (moving bar)
+  test.dbc（2 / 2 ファイル目） | DBC を解析中 | (moving bar)
+  % shown: yes, rising: true
+db panel: big.arxml, test.dbc
+page errors: none

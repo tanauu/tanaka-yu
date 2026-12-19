@@ -1,0 +1,7 @@
+VERSION ""
+
+BO_ 768 ACC: 8 ECU
+ SG_ Set : 0|8@1+ (1,0) [0|255] "" Vector__XXX
+
+BO_ 512 Engine: 8 ECU
+ SG_ Rpm : 0|8@1+ (1,0) [0|255] "" Vector__XXX

@@ -1,0 +1,77 @@
+first start: (no banner)
+--- work
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 1,482 / 3,000 件
+graph: ⋮⋮ Engine.Speed 線 × / (hidden) ⋮⋮ Engine.Rpm 線 × / ⋮⋮ Ch1 バス負荷 線 × / ⋮⋮ Engine.Flag 線 ×
+range: 10.000 〜 12.000
+cursors: カーソル A 10.521930 s B 11.166667 s Δt 644.7 ms（1/Δt 1.55102 Hz） 表をコピー B を消す
+stored: files=[many.dbc, long.dbc] state=dbs[many.dbc, long.dbc]
+dialog: 作業をファイルに保存 グラフの信号・フィルタ・表示範囲などを保存します。DB（DBC・ARXML）の中身も入れると、ファイルだけで同じ画面を再現できますが、DB の原本を渡すのと同じになります。 many.dbc 1.4 KB long.dbc 0.2 KB DB の中身を入れない 人に渡すとき。開く人が同じ DB を自分で読み込むと、Ch と順番が当てはまります DB の中身を入れる 自分の別の PC へ移すときなど。渡す相手が DB の原本を受け取ってよいか確かめてください キャンセル 保存
+esc closes: none
+work file (with DB): long_work.json | dialog many.dbc, long.dbc | default 0 | log long.asc | files many.dbc 1400, long.dbc 188 | noDb false | dbs many.dbc ch0, long.dbc ch1 | signals 4
+work file (without DB): long_work.json | dialog many.dbc, long.dbc | default 0 | log long.asc | files - | noDb true | dbs many.dbc ch0, long.dbc ch1 | signals 4
+reopen: 前回の作業があります (date) DB 2 件（many.dbc ほか）・グラフの信号 4 件・フィルタ 4 項目・ログ long.asc 復元 破棄
+reopen (en): Your previous work is saved (date) 2 DB(s) (many.dbc and more), 4 graph signal(s), 4 filter field(s), log long.asc Restore Discard
+restore: DB 2 件とフィルタを復元しました。ログ long.asc を開くと、グラフの信号と表示範囲も戻ります
+after restore: ログを開くと、残りの作業を復元します long.asc を開くと、グラフの信号 4 件と表示範囲が戻ります（別のログでも信号は戻ります） ログを開く ×
+--- restored before the log
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 
+graph: 
+range:  〜 
+cursors: none
+log: 3,000 件を N 秒で読込 / 作業を復元（グラフの信号 4 件）
+--- restored
+tab: graph
+db: many.dbc ch0 / long.dbc ch1
+filters: fId=300 fCh= fDir= fTyp= fData= fCond=Speed > 150 eId= ePgn= dIds=7E0 dFc=true dKind= xQ= xProto=
+count: 1,482 / 3,000 件
+graph: ⋮⋮ Engine.Speed 線 × / (hidden) ⋮⋮ Engine.Rpm 線 × / ⋮⋮ Ch1 バス負荷 線 × / ⋮⋮ Engine.Flag 線 ×
+range: 10.000 〜 12.000
+cursors: カーソル A 10.521930 s B 11.166667 s Δt 644.7 ms（1/Δt 1.55102 Hz） 表をコピー B を消す
+same as before: yes
+banner: (no banner)
+other log: 4,800 件を N 秒で読込 / グラフの信号 1 件を引き継ぎ（3 件はこのログになし）
+signals: ⋮⋮ Ch1 バス負荷 線 ×
+reopen 2: 前回の作業があります (date) DB 2 件（many.dbc ほか）・グラフの信号 1 件・フィルタ 4 項目・ログ many.asc 復元 破棄
+discard: 前回の作業を破棄しました（DB の中身も消しました）
+stored right after discard: files=[] state=none
+reopen 3: (no banner) | DB 0 | files=[] state=dbs[]
+db loaded: files=[long.dbc] state=dbs[long.dbc]
+db removed: files=[] state=dbs[]
+db loaded: files=[long.dbc] state=dbs[long.dbc]
+wipe: このブラウザに保存した作業を消しました（DB の中身も）。この画面を閉じるまで自動保存は止めます
+stored after wipe: files=[] state=none
+after more work: files=[] state=none
+reopen 4: (no banner)
+file first: DB 2 件とフィルタを復元しました。ログ long.asc を開くと、グラフの信号と表示範囲も戻ります
+log: 3,000 件を N 秒で読込 / 作業を復元（グラフの信号 4 件）
+same as before: yes
+log first, then file: 作業を復元（グラフの信号 4 件）
+same as before: yes
+no-DB file: 作業を開きました。DB の中身は入っていないので、many.dbc、long.dbc を読み込んでください
+banner: DB を読み込むと、作業の続きを復元します 必要な DB: many.dbc、long.dbc（作業ファイルに DB の中身は入っていません） DB を読み込む DB なしで続ける
+log: 3,000 件を N 秒で読込
+graph while waiting: 0 | banner DB を読み込むと、作業の続きを復元します 必要な DB: many.dbc、long.dbc（作業ファイルに DB の中身は入っていません） DB を読み込む DB なしで続ける
+db 1: DB 1 件追加 | DB を読み込むと、作業の続きを復元します 必要な DB: long.dbc（作業ファイルに DB の中身は入っていません） DB を読み込む DB なしで続ける
+db 2: DB 1 件追加 / 作業を復元（グラフの信号 4 件） | (no banner)
+same as before: yes
+no-DB file, one DB loaded: 作業を開きました。DB の中身は入っていないので、many.dbc を読み込んでください
+banner: DB を読み込むと、作業の続きを復元します 必要な DB: many.dbc（作業ファイルに DB の中身は入っていません） DB を読み込む DB なしで続ける
+continue without: 作業を復元（グラフの信号 4 件） | (no banner)
+db: long.dbc ch1
+other json: このツールの作業ファイルではありません
+--- ethernet work
+tab: graph
+db: eth.arxml
+filters: fId= fCh= fDir= fTyp= fData= fCond= eId= ePgn= dIds=7DF,7E0-7EF,18DA0000-18DBFFFF dFc=false dKind= xQ= xProto=
+count: 60 / 60 件
+graph: ⋮⋮ Batt_PDU.BattVolt 線 × / ⋮⋮ Chg_PDU.ChgState 線 ×
+range: 0.005 〜 9.050
+cursors: none
+same as before: yes
+page errors: none

@@ -1,0 +1,6 @@
+VERSION ""
+
+BO_ 768 Engine: 8 ECU
+ SG_ Speed : 0|8@1+ (1,0) [0|255] "km/h" Vector__XXX
+ SG_ Rpm : 8|8@1+ (25,0) [0|6375] "rpm" Vector__XXX
+ SG_ Flag : 16|8@1+ (1,0) [0|255] "" Vector__XXX

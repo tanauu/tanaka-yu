@@ -1,0 +1,11 @@
+{
+  "name": "can-log-analyzer",
+  "private": true,
+  "description": "CAN log analyzer (single HTML file) and its regression tests",
+  "scripts": {
+    "test": "node tests/run.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.63.0"
+  }
+}

@@ -1,0 +1,27 @@
+--- lf_none.arxml {"lf":null,"map":0,"kinds":0}
+Pos: Pos.x=258, Pos.y=7 | end 19/19
+List: List[0]=1, List[1]=2, List[2]=3 | end 26/26
+Name: Name=héllo | end 26/26
+Choice: Choice.#type=big, Choice.big=4660 | end 26/26
+Raw: Raw[0]=9, Raw[1]=8 | end 24/24
+--- lf_global.arxml {"lf":{"arr":2,"str":1,"st":2,"un":1,"sel":1},"map":0,"kinds":1}
+Pos: Pos.x=258, Pos.y=7 | end 21/21
+List: List[0]=1, List[1]=2, List[2]=3 | end 24/24
+Name: Name=héllo | end 23/23
+Choice: Choice.#type=big, Choice.big=4660 | end 20/20
+Raw: Raw[0]=9, Raw[1]=8 | end 22/22
+--- lf_map.arxml {"lf":null,"map":3,"kinds":2}
+Pos: Pos.x=258, Pos.y=7 | end 19/19
+List: List[0]=1, List[1]=2, List[2]=3 | end 24/24
+Name: Name=héllo | end 23/23
+Choice: Choice.#type=big, Choice.big=4660 | end 26/26
+Raw: Raw[0]=9, Raw[1]=8 | end 24/24
+longer: Pos.x=258, Pos.y=7 | end 23/23
+shorter: Pos.x=258 | end 20/20
+db panel:
+5 件の Ethernet 定義（SOME/IP サービス・SoAd PDU）SOME/IP の長さフィールド: 3 個の要素は ARXML の設定、ほかは既定（配列・文字列 4 バイト、構造体はなし）
+5 件の Ethernet 定義（SOME/IP サービス・SoAd PDU）SOME/IP の長さフィールド: 配列 2 バイト・文字列 1 バイト・構造体 2 バイト・共用体 1 バイト（型選択 1 バイト）。ARXML の設定
+db panel (EN):
+5 Ethernet definitions (SOME/IP services, SoAd PDUs)SOME/IP length fields: 3 elements use the ARXML settings, the rest the defaults (array/string 4 B, no struct length)
+5 Ethernet definitions (SOME/IP services, SoAd PDUs)SOME/IP length fields: array 2 B, string 1 B, struct 2 B, union 1 B (selector 1 B), from the ARXML
+page errors: none
